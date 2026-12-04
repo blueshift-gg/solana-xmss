@@ -72,4 +72,5 @@ jobs:
           ref: feat/target-sum-388
           path: solana-winternitz
       - run: AENEAS=~/aeneas WINTERNITZ=$PWD/solana-winternitz formal/extract.sh
-      - run: git diff --exit-code -- formal/Spec formal/Proofs/SolanaWinternitz
+      # Untracked files count: a new generated file is a diff too.
+      - run: git status --porcelain -- formal/Spec formal/Proofs/SolanaWinternitz | tee /dev/stderr | (! grep -q .)
