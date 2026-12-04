@@ -10,6 +10,7 @@ Lean 4 proofs for the `solana-xmss` verifier. Claims and the trusted base are in
 | `Spec/Xmss.lean` | DKKW25 (ePrint 2025/055) Construction 3, transcribed | by hand, reviewed |
 | `Spec/Keccak.lean`, `Spec/Winternitz.lean`, `Spec/Bridge.lean` | The Winternitz specs | **copied from solana-winternitz by `extract.sh`, never edit** |
 | `Spec/Vectors.lean`, `Spec/Vectors/Xmss.lean` | Test data from `tests/vectors.json`; the spec run on it | generated; by hand |
+| `Spec/Vectors/Keccak.lean` | Keccak-256 on OpenSSL vectors, checked by the kernel | **copied from solana-winternitz, never edit** |
 | `Spec/Extracted/SolanaXmss/{Types,Funs}.lean` | The shipped Rust, with the solana-winternitz code it calls, as Lean | **Aeneas, never edit** |
 | `Spec/Extracted/SolanaXmss/FunsExternal.lean` | Models of what Aeneas leaves external | **copied from solana-winternitz, never edit** |
 | `Spec/ExtractedVectors.lean` | The extracted Rust run on the crate's vectors | by hand |

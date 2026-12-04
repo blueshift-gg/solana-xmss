@@ -283,3 +283,186 @@ toolchain, manifest, lakefile and gate scripts are identical in both repos.
 R1-2 (two short claims) and R1-3 (one hash in `CLAIM.md`) are cheap and block the claims
 meaning what the threat model says. R1-1 needs either the `.so` vectors run or a line in
 "What the claims do not say". R1-4 is one line in `extract.sh`. The rest can ride.
+
+## Round 2: the delta since round 1 (`leaf_index`, the `extract.sh` check, the vector generator)
+
+- Date: 2026-12-04
+- Target: `fb09513` (HEAD) plus the same uncommitted `[patch.crates-io]` block in
+  `Cargo.toml` / `Cargo.lock`. Delta reviewed: `457a2a1..fb09513` (`1700252`, the doc
+  comment, and `fb09513`). `.github/`, `Cargo.*`, `program/` and `tests/` did not change in
+  that range.
+- Dependency: the sibling checkout is at `c0f20cf`, clean tree. `CLAIM.md` names `092694f`.
+  Between the two, `src/tests.rs`, `tests/vectors.json` and four files under `formal/`
+  changed; none of them is extracted or copied (R2-1).
+- Scope: the delta against R1-1 to R1-12, and claim 2. Claims 1 and 3 keep their round 1
+  verdicts; their statements did not change (claim 3's doc comment did).
+- Nothing was edited in either repo except this file. Every regeneration, build, mutant and
+  probe ran in APFS clones under the scratch directory; `git status` here still shows only
+  the two `Cargo.*` edits.
+
+### Answer to the round's question
+
+**No new confirmed finding against a claim, and no new mutation survivor.** Every survivor
+and gap seen this round is one round 1 already recorded, and each is either closed or
+written in `CLAIM.md` ("What the claims do not say" or the trusted base). What is new is
+three notes about documentation (R2-1 to R2-3), none of which changes what a claim says or
+what a gate checks.
+
+### Verdict per claim
+
+| # | Claim | Verdict |
+|---|---|---|
+| 1 | `verify_correct` | **Approve** (unchanged since round 1). |
+| 2 | `leaf_index` | **Approve.** It is the statement R1-2 asked for. |
+| 3 | `path_complete` (+ `.witness`) | **Approve** (unchanged; the prose now says "about the spec alone"). |
+
+Claim 2, checked:
+
+- **Object.** With full names printed, the statement is about `solana_xmss.Signature.leaf`
+  and `solana_xmss.VerifyingKey.verify` (the XMSS functions, `Funs.lean:738`, `:822`),
+  `Spec.Xmss.beNat` and `Spec.Bridge.octets`. The type in `Claims` and the type in `Proofs`
+  print identically and have the same hash, for all four theorems (comparator's check, done
+  by hand since comparator does not run on macOS).
+- **Not vacuous.** No hypotheses. `r` is fixed by `Signature.leaf sig = ok r`, so the
+  existential cannot be met by a convenient value. The premise `256 ≤ r.val` is met by a
+  real input: `beNat (outOfRangeSignature.take 4) = 256` is kernel-checked in
+  `Spec/Vectors/Xmss.lean`.
+- **Not too weak.** Conjunct 1 is panic freedom. Conjunct 2 says the index is the same
+  expression `beNat (sig.take 4)` that `Spec.Xmss.verify` feeds to the chain, leaf and tree
+  tweaks, so two accepted signatures under one one-time key have the same `leaf()`; that
+  is what a replay record needs. Conjunct 3 is the contrapositive of round 1's wording
+  (`verify = ok (Ok ()) → r < 256`) with the returned error named; the two are equivalent
+  because claim 1 makes `verify` total. The bound is tight: the vectors at leaf 255 and 254
+  are accepted.
+- **What it adds over claim 1.** Conjunct 3 follows from claim 1 and the spec; conjuncts 1
+  and 2 do not. A `leaf()` that disagreed with what `verify` reads would leave claim 1 true
+  and make claim 2 false (mutants below).
+- **Name and prose.** `CLAIM.md` and the doc comment say what the statement says. The `256`
+  is a literal, not `2 ^ height`; it matches the consumer's "256-entry record".
+- **Axioms.** `propext`, `Classical.choice`, `Quot.sound`.
+
+What claim 2 does not say, all already in `CLAIM.md`: that a caller records the index
+(Replay), and that the example program's `signature.leaf() as usize` and bitmap arithmetic
+are right (the program is not extracted; "From transaction bytes to `verify`").
+
+### Round 1 findings: status
+
+| Finding | Status | Evidence this round |
+|---|---|---|
+| R1-1 `cfg` fork passes every gate | **Disclosed, not closed.** | "A `cfg` fork" in "What the claims do not say". No gate was added; the round 1 mutant would still survive. No `cfg` on the verify path today (`src/lib.rs`, sibling `primitives.rs` read). |
+| R1-2 `Signature::leaf` has no claim | **Closed.** | Claim 2, approved above; in `comparator.json`. |
+| R1-3 source identity | **Closed**, with a new note. | Both hashes are named and the uncommitted patch is stated. `src/` here is identical at `1700252` and HEAD. The sibling hash is one test-only commit behind the checkout (R2-1); the extraction is byte-identical from either. |
+| R1-4 Rust and trusted Lean from two places | **Closed for the Rust, disclosed for the Lean.** | A sibling copy with `TARGET_SUM = 300`: `extract.sh` exits 1. A sibling copy with identical `src/` and one changed line in `formal/Spec/Keccak.lean`: exits 0 and copies the changed file. `CLAIM.md` says the check is on `src/` and that the copies match "only as far as CI's `extract` job diffs them". |
+| R1-5 the `extract` job cannot run | **Open, suspected, unchanged.** | `fv.yml` did not change. Partly disclosed ("follows a branch until 0.4.0 is tagged"; "a CI run" is listed as failing for Bronze). Not stated anywhere: with the patch committed the runner has no `../solana-winternitz`, and `git diff --exit-code` does not see untracked files. |
+| R1-6 Keccak pinned on four lengths | **Closed.** | The sibling's `Spec/Vectors/Keccak.lean` is copied and imported. Round 1's survivor (`0x81` → `0x80`) is now killed: `Spec/Vectors/Keccak.lean:20:81: (kernel) application type mismatch`. |
+| R1-7 three checks pinned by no vector | **Disclosed, not closed.** | "The range check and the root comparison" in "What the claims do not say". The two vectors were not added. Spec mutants `range dropped` and `leaf ≤ 2 ^ height` still pass every `#guard` and are killed by `verify_correct` only. |
+| R1-8 no vector generator; verifier not in the repo | **First half closed, second half open.** | `vectors.py` reproduces `Spec/Vectors.lean` byte for byte, and `extract.sh` runs it. `CLAIM.md` and `Spec/Vectors/Xmss.lean` still cite an independent Python/OpenSSL verifier that is in neither repo. |
+| R1-9 claim prose | **Closed.** | The doc comment and `CLAIM.md` now say "about the spec alone"; the missing spec Sign and the unextracted signer are in "What the claims do not say". |
+| R1-10 guard coverage | **Open, unchanged, not disclosed.** | `fv.yml` did not change. `vectors.py` joins `extract.sh` as a trusted file the guard does not list. |
+| R1-11 trusted-base inaccuracies | **Mostly closed.** | Line counts recounted and correct (59; 114, 110, 36; 39; 78; 43, 38; 33, 67). "Five of which this extraction uses" is right. Left: the `sed` count (R2-2), `hashv` without `rust_fun`, and the vector files and `Cargo.*` not in the table. |
+| R1-12 wrong length in docs | **Closed.** | `1,041` in `src/lib.rs:96` and `packages/xmss/src/signature.ts:10`; no `1,037` left outside this file. |
+
+Round 1 also noted, outside the numbered findings, that "None against the paper" does not
+name the epoch travelling inside the signature. Unchanged.
+
+**Regressions: none found.** The doc-comment commit does not move any extracted line
+(`Funs.lean` regenerates identically). The new generated `Spec/Vectors.lean` differs from
+round 1's only by its header and the `hex` / `ascii` helpers the Keccak vectors need.
+
+### Lane 1: gates
+
+| Gate | Outcome |
+|---|---|
+| `python3 fv_init.py .. --check` | `fv_init: in sync` |
+| `lake build` (clone, with the repo's `.lake`) | `Build completed successfully (3626 jobs)`; nothing was rebuilt, so the repo's build is current with its sources. |
+| `lake comparator`, `--paranoid` | **Not run by me**: `bwrap` needs Linux; run separately in the Linux sandbox. In its place: the `Claims` and `Proofs` types of the four theorems compared by hand (equal) and `#print axioms` on the three claims (standard three). That is weaker than comparator. |
+| `fv_witness` | `every hypothesised claim in comparator.json has a matching witness` (claim 2 has no hypotheses, so needs none). |
+| `fv_axioms` | `895 declarations under [Spec, Proofs] use only [propext, Quot.sound, Classical.choice]` |
+| `lake check` | Not run: replaced by `fv_axioms` in Aeneas repos. |
+| Regeneration and diff | `extract.sh <scratch>` with Aeneas `d86aa34c`: all nine generated files (`Types`, `Funs`, `FunsExternal`, `Keccak`, `Winternitz`, `Bridge`, `Vectors`, `Vectors/Keccak`, `Lemmas`) byte-identical to the repo, with the sibling at `c0f20cf` and again with `git archive 092694f`. |
+| Spec vectors | 11 + 11 `#guard`s and the five kernel-checked Keccak vectors pass in the build. |
+| Hygiene | No `implemented_by`, `extern`, `partial`, `unsafe`, `opaque`, `native_decide` or `axiom` under `Spec/`, `Claims/`, `Proofs/`; `sorry` only in `Claims/`. |
+| Trusted-side guard | Not rerun: `fv.yml` is unchanged, so round 1's simulation stands. The new `Spec/Vectors/Keccak.lean` is under a listed path. |
+| `.so` differential, a CI run | Still do not exist. |
+
+### Lane 2: claims
+
+Verdicts above. `permitted_axioms` is the standard three.
+
+### Lane 3: link and coverage
+
+- **Entry points.** `verify` and `leaf` both have claims now. The byte wrappers and
+  `ref_from_bytes` are as in round 1 (disclosed).
+- **Identity.** See R1-3 and R2-1.
+- **`extract.sh` check.** See R1-4. When it refuses, it has already written `Types.lean`
+  and `Funs.lean` to the destination with absolute paths in their comments (57 in the
+  probe) and copied nothing; run in place, a refusal leaves a dirty tree. Harmless, the
+  exit code is 1.
+- **`vectors.py`.** Names are bound to cases by position (`NAMES`), and `valid` goes into a
+  doc comment only; the expected results live in the hand-written guards. A reordered or
+  re-flagged `vectors.json` changes `Spec/Vectors.lean`, which the `extract` job's diff
+  would show once that job runs (R1-5).
+- **External models.** `Signature::leaf` in the real Rust (`cargo run --release`, a scratch
+  example), in the extraction and as `beNat` in the spec, on 12 index encodings (0, 1, 128,
+  255, 256, 511, `0xff00`, `0x10000`, `0x01000000`, `0x01000005`, `0x80000000`,
+  `0xffffffff`): 12 of 12 agree, and `verify` rejects in all three.
+
+### Lane 4: bug-class walk
+
+Rows whose status changed since round 1; every other row stands as written there.
+
+| # | Class | Status now |
+|---|---|---|
+| 6 | `cfg` fork | Still nothing catches a fork in `verify`; now disclosed (R1-1). |
+| 9 | OOB / pointer UB | The example program's bitmap index now rests on claim 2 rather than on an internal lemma. `ref_from_bytes` and the program itself: unchanged, trusted and unextracted. |
+| 15 | Spec bug | The Keccak copy is pinned in this repo by five kernel-checked OpenSSL vectors, including both padding branches (R1-6 closed). R1-7 disclosed. |
+| 18 | Hypothesis excludes the buggy inputs | Claim 2 has none. |
+| 20 | Claim about the wrong object | R1-2 closed, R1-3 closed, R1-4 closed for the Rust. R1-1 disclosed. |
+| 21 | Translator bug | Plus the 12 `leaf` probes above. |
+
+### Lane 5: break it
+
+Each mutant in its own clone; Rust mutants re-extracted, then `lake build Spec Proofs`. An
+unmutated control clone regenerates with no diff and builds green.
+
+| Mutant | Outcome |
+|---|---|
+| Rust: `leaf()` reads `from_le_bytes`, `verify` reads big-endian inline | Killed: `verify_correct.lean:48:72: unsolved goals` (`sig_leaf_spec`, the lemma that is conjunct 2). Claim 1 stays true under this mutant; claim 2 is false at `00 00 00 01`. |
+| Rust: `leaf()` returns the index `& 0xff`, `verify` reads it whole inline | Killed, same place. Claim 2 is false at `00 00 01 00`. |
+| Rust: `leaf > LEAVES` | Killed: `verify_correct.lean:142:77`. |
+| Spec: Keccak pad `0x81` → `0x80` (round 1's survivor) | **Killed** by `Spec/Vectors/Keccak.lean:20`. |
+| Spec: range check dropped; `leaf ≤ 2 ^ height` | Killed by `verify_correct` only; every vector passes. Recorded (R1-7, `CLAIM.md`). |
+| `extract.sh`: sibling with a different `src/` | Refused, exit 1. |
+| `extract.sh`: sibling with the same `src/`, different `formal/Spec/Keccak.lean` | Accepted. Recorded (R1-4, `CLAIM.md`). |
+
+The first two Rust mutants fail in the proof script of the shared lemma, before
+`leaf_index.lean` is reached, so the build does not by itself show that the *statement*
+rejects them; the counterexamples do.
+
+Not rerun: round 1's 17 Rust and 18 spec mutants, its 271-input independent verifier, and
+its `cfg` survivor. **`.so`**: not evaluated. **ZK**: not applicable.
+
+### Findings
+
+**R2-1. The sibling hash in `CLAIM.md` is one test-only commit behind what was extracted.**
+Confirmed, note. `CLAIM.md` names `092694f`; the checkout Cargo resolves is `c0f20cf`.
+`git diff --stat 092694f c0f20cf -- src` shows `src/tests.rs` only, so `extract.sh`'s own
+`diff -r` would refuse one against the other, though nothing extracted or copied differs
+(regenerated from both, byte-identical). Name the commit that is checked out, or say the
+identity is "`src/` minus tests".
+
+**R2-2. `CLAIM.md` counts five `sed` rewrites; there are six.** Confirmed, note. `retarget`
+has five rules and the source-path rewrite is a sixth. Round 1 said so (R1-11); the count
+went from four to five.
+
+**R2-3. `README.md`'s layout table does not list `Spec/Vectors/Keccak.lean`.** Confirmed,
+note. It is a copied file ("never edit") like the three specs, and the table is where a
+reader learns which files those are.
+
+### Before approval
+
+Nothing in this round blocks the three claims. Still owed from round 1, in order of weight:
+a CI run of `fv.yml` at all (R1-5, and with it the guard, R1-10); the `.so` run of
+`tests/vectors.json`, which closes R1-1 instead of disclosing it; the two vectors of R1-7.
+R1-5's two unstated parts and R1-10 are the only round 1 items that are neither closed nor
+written in `CLAIM.md`.
