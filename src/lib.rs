@@ -93,7 +93,7 @@ impl VerifyingKey {
     }
 }
 
-/// A signature under one leaf, 1,037 bytes.
+/// A signature under one leaf, 1,041 bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct Signature(pub(crate) [u8; SIGNATURE_LEN]);
