@@ -14,13 +14,13 @@ reusing one. Verification is `no_std` and uses Solana's
 
 | Max. signatures per key | Signature | Public key | Verify CU |
 |---:|---:|---:|---:|
-| 256 | 1,037 bytes | 41 bytes | ~36,500 |
+| 256 | 1,041 bytes | 41 bytes | ~24,500 |
 
 ## Usage
 
 ```toml
 [dependencies]
-solana-xmss = "0.1.0"
+solana-xmss = "0.2.0"
 ```
 
 ```rust
@@ -59,7 +59,11 @@ Resume with `SigningKey::open("tree.key")`. Use one key file on a trusted local
 filesystem, always through the same path. Never restore an older copy or
 replace its `.lock` file. Signing attempts spend a leaf even on failure;
 a failed transaction does not restore it. Exact retries return the saved
-signature. Key files from `solana-winternitz` 0.2's `xmss` module open unchanged.
+signature. Key files from before 0.2 hold keys for the earlier parameters and
+are refused.
+
+Signing tries about 2^20 salts so that the verifier walks only 152 chain
+steps: roughly 0.2 s natively and 2 s in TypeScript.
 
 ## Example program
 
@@ -72,7 +76,7 @@ of order.
 | Tag | Instruction data after tag | Operation |
 |---|---|---|
 | `0` | Public key, 41 bytes | Register the key |
-| `1` | Digest, 32 bytes, then signature, 1,037 bytes | Verify and mark the leaf used |
+| `1` | Digest, 32 bytes, then signature, 1,041 bytes | Verify and mark the leaf used |
 
 The key account signs registration and is writable for both operations. It
 holds a registered flag, the public key and a 32-byte used-leaf bitmap (74

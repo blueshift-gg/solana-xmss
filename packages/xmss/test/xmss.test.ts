@@ -66,7 +66,7 @@ function accepts(salt: Uint8Array, parameter: Uint8Array, leaf: number, message:
 }
 
 function acceptedSalt(parameter: Uint8Array, leaf: number, message: Uint8Array): Uint8Array {
-  const salt = new Uint8Array(21);
+  const salt = new Uint8Array(25);
   for (let counter = 0; ; counter++) {
     new DataView(salt.buffer).setUint32(0, counter, true);
     if (accepts(salt, parameter, leaf, message)) return salt;
@@ -166,12 +166,12 @@ test('the signer owns leaf allocation', () => {
 test('inputs are range-checked', () => {
   const p = new Uint8Array(PARAMETER_LEN);
   const m = new Uint8Array(MESSAGE_LEN);
-  expectCode(() => sampledTree.signAtWithSalt(LEAVES, m, new Uint8Array(21)), 'InvalidEncoding');
+  expectCode(() => sampledTree.signAtWithSalt(LEAVES, m, new Uint8Array(25)), 'InvalidEncoding');
   expectCode(() => SecretKey.fromSecrets(new Uint8Array(828), p), 'InvalidLength');
-  expectCode(() => Signature.fromBytes(new Uint8Array(1036)), 'InvalidLength');
+  expectCode(() => Signature.fromBytes(new Uint8Array(1040)), 'InvalidLength');
   expectCode(() => VerifyingKey.fromBytes(new Uint8Array(40)), 'InvalidLength');
   expect(PUBLIC_KEY_LEN).toBe(41);
-  expect(SIGNATURE_LEN).toBe(1037);
+  expect(SIGNATURE_LEN).toBe(1041);
 });
 
 test('one-time and tree signatures are not interchangeable', () => {
@@ -193,7 +193,7 @@ test('entropy failure, salt exhaustion, and write failure release no signature',
     expectCode(() => signer.sign(m), 'Random');
     expect(signer.nextLeaf()).toBe(1);
     // One known rejected candidate repeated K times deterministically forces exhaustion.
-    const bad = new Uint8Array(21);
+    const bad = new Uint8Array(25);
     const parameter = signer.verifyingKey().toBytes().subarray(23);
     for (let counter = 0; ; counter++) {
       new DataView(bad.buffer).setUint32(0, counter, true);
@@ -220,7 +220,7 @@ test('entropy failure, salt exhaustion, and write failure release no signature',
     expect(reopened.sign(m).toBytes()).toEqual(signature.toBytes());
     reopened.close();
   } finally { fill.mockRestore(); signer.close(); rmSync(dir, { recursive: true, force: true }); }
-});
+}, 300_000); // Exhaustion hashes all 2^25 salts: about 90 s.
 
 
 test('encoded values own their bytes', () => {
