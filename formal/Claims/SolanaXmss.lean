@@ -4,7 +4,7 @@ import Spec.Bridge
 open Aeneas.Std Spec.Bridge Spec.Winternitz Spec.Xmss solana_xmss
 
 /-!
-Claims for `solana-xmss` 0.2.0 (`formal/CLAIM.md`). Every theorem is stated for every input
+Claims for `solana-xmss` 0.2.0. Every theorem is stated for every input
 the Rust types admit unless it names a hypothesis.
 -/
 namespace SolanaXmss
