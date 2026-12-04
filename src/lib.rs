@@ -59,9 +59,11 @@ impl VerifyingKey {
             digest,
         )
         .ok_or(Error::InvalidSignature)?;
-        for (level, sibling) in
-            (1..=HEIGHT as u8).zip(signature.0[PATH..].as_chunks::<ELEMENT_LEN>().0)
-        {
+        for i in 0..HEIGHT {
+            let sibling = signature.0[PATH + i * ELEMENT_LEN..][..ELEMENT_LEN]
+                .try_into()
+                .unwrap();
+            let level = i as u8 + 1;
             let index = leaf >> level;
             current = if (leaf >> (level - 1)) & 1 == 0 {
                 primitives::node(parameter, level, index, &current, sibling)

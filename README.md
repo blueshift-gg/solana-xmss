@@ -14,7 +14,7 @@ reusing one. Verification is `no_std` and uses Solana's
 
 | Max. signatures per key | Signature | Public key | Verify CU |
 |---:|---:|---:|---:|
-| 256 | 1,041 bytes | 41 bytes | ~24,500 |
+| 256 | 1,041 bytes | 41 bytes | ~24,200 |
 
 ## Usage
 
