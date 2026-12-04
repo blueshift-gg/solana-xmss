@@ -3,6 +3,7 @@
   "solution_module": "Proofs",
   "theorem_names": [
     "SolanaXmss.verify_correct",
+    "SolanaXmss.leaf_index",
     "SolanaXmss.path_complete",
     "SolanaXmss.path_complete.witness"
   ],

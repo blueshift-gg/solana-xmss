@@ -1,6 +1,6 @@
 # Formal verification claims
 
-Status: **proven, red team pending.** Grade: **none** (see Current grade).
+Status: **proven; red team round 1 done, its fixes await round 2.** Grade: **none** (see Current grade).
 
 ## solana-xmss
 
@@ -27,8 +27,11 @@ Stated in [`Claims/SolanaXmss.lean`](Claims/SolanaXmss.lean).
 1. **`verify_correct`.** For every key, digest and signature, `VerifyingKey::verify` does
    not panic and returns `Ok(())` exactly when the spec's Ver (`Spec.Xmss.verify`) accepts,
    `Err(InvalidSignature)` otherwise. No hypotheses.
-2. **`path_complete`.** In a tree of 256 leaves of 23 bytes, the spec's authentication
-   path of any leaf climbs from that leaf to the spec's root: Ver is not stricter than Gen.
+2. **`leaf_index`.** `Signature::leaf` does not panic and is the first four bytes read
+   big-endian, and `verify` refuses every signature whose index is 256 or more: an accepted
+   signature's index fits a caller's 256-entry replay record. No hypotheses.
+3. **`path_complete`.** About the spec alone: in a tree of 256 leaves of 23 bytes, the
+   spec's authentication path of any leaf climbs from that leaf to the spec's root.
 
 ### Out of scope
 
@@ -45,9 +48,9 @@ Stated in [`Claims/SolanaXmss.lean`](Claims/SolanaXmss.lean).
 |---|---|---|
 | `Spec/Xmss.lean` | 59 | DKKW25 Construction 3 transcription; pinned by the crate's eleven vectors and an independent Python/OpenSSL verifier |
 | `Spec/Keccak.lean`, `Spec/Winternitz.lean`, `Spec/Bridge.lean` | 114, 110, 36 | copies of solana-winternitz's specs; see its `formal/CLAIM.md` |
-| `Claims/SolanaXmss.lean` | 31 | the claims |
-| `Spec/Extracted/SolanaXmss/FunsExternal.lean` | 78 | copy of solana-winternitz's models of six `core` functions and of `hashv` |
-| `formal/extract.sh` | 39 | makes the copies; four `sed` rewrites of imports and namespaces |
+| `Claims/SolanaXmss.lean` | 39 | the claims |
+| `Spec/Extracted/SolanaXmss/FunsExternal.lean` | 78 | copy of solana-winternitz's models of `hashv` and of six `core` functions, five of which this extraction uses |
+| `formal/extract.sh`, `formal/vectors.py` | 43, 38 | make the copies (five `sed` rewrites of imports, namespaces and source paths) and the vector data |
 | solana-winternitz `src/hash.rs`, `src/syscalls.rs` | 33, 67 | `hashv` is modelled as Keccak-256 |
 | `ref_from_bytes` (the `fixed_bytes!` macro) | 5 | `unsafe` cast, excluded from extraction; the example program reaches `verify` through it |
 | Aeneas's Lean models of `core` (`from_be_bytes`, slice-to-array `try_from`, `Range::next`, indexing, shifts) | — | part of the Aeneas library at the pinned commit |
@@ -58,9 +61,10 @@ Stated in [`Claims/SolanaXmss.lean`](Claims/SolanaXmss.lean).
 
 ### Source identity
 
-solana-xmss `deb5d5ad5f7654d29e309cb33771eea04ae4f8b7` with solana-winternitz resolved by
-the temporary `[patch.crates-io]` path override to the local checkout whose `formal/` is
-copied here. Both become crates.io versions (0.2.0 and 0.4.0) at release.
+solana-xmss `170025229e08aae5f6069e4901cae1fbf42699cd` with solana-winternitz `092694fe08607615660ea52c4a947d6b371444b1`, which Cargo resolves through the temporary,
+uncommitted `[patch.crates-io]` path override (crates.io has no 0.4.0 yet, so neither
+commit builds without it). `extract.sh` refuses a `WINTERNITZ` whose `src/` differs from
+what Cargo resolved. Both become crates.io versions (0.2.0 and 0.4.0) at release.
 
 ### Artifact class
 
@@ -76,7 +80,8 @@ differential, mutation run in CI.
 Besides Out of scope:
 
 - **Replay.** Nothing here says a leaf is used once; that is the caller's state.
-- **End-to-end completeness** is not one theorem. It composes claim 2, solana-winternitz's
+- **End-to-end completeness** is not one theorem, and the shipped signer is not extracted:
+  there is no spec Sign for the tree. It would compose claim 3, solana-winternitz's
   `complete` (an honestly signed leaf verifies) and claim 1.
 - **From transaction bytes to `verify`.** The byte wrappers have no claim.
 - **The on-chain hash.** `hashv` on sBPF is trusted to be Keccak-256.
@@ -84,6 +89,14 @@ Besides Out of scope:
 - **The copies** match solana-winternitz only as far as CI's `extract` job diffs them, and
   that job follows a branch until 0.4.0 is tagged.
 
+- **A `cfg` fork.** Charon extracts the host build. A `#[cfg(target_os = "solana")]` branch
+  in the verify path would not reach Lean; there is none today (only `hashv`, trusted
+  above), and nothing in CI forbids one until the `.so` differential exists.
+- **The range check and the root comparison** are pinned by the proofs and by no vector:
+  the "leaf 256" vector is refused with or without the check. The TypeScript package is
+  tested on vectors only.
+
 ### Approval
 
-Red team: pending. Leo: not yet.
+Red team round 1 (`REDTEAM.md`): claims 1 and 3 approved as stated. Claim 2 was added for
+its finding R1-2 and awaits round 2. Leo: not yet.

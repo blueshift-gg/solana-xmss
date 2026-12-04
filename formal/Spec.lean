@@ -6,6 +6,7 @@ import Spec.Extracted.SolanaXmss.Types
 import Spec.ExtractedVectors
 import Spec.Keccak
 import Spec.Vectors
+import Spec.Vectors.Keccak
 import Spec.Vectors.Xmss
 import Spec.Winternitz
 import Spec.Xmss

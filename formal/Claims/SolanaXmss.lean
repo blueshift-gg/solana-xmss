@@ -17,8 +17,16 @@ theorem verify_correct (pk : VerifyingKey) (m : Array U8 32#usize) (sig : Signat
       (if Spec.Xmss.verify (octets pk) (octets m) (octets sig) then core.result.Result.Ok ()
        else core.result.Result.Err solana_winternitz.Error.InvalidSignature) := sorry
 
-/-- Claim 2. The spec's Ver is not stricter than Gen: in a tree of `2 ^ height` leaves, the
-path of any leaf climbs from that leaf to the root. -/
+/-- Claim 2. `Signature::leaf` never panics and is the signature's first four bytes read
+big-endian; and `verify` refuses every signature whose leaf index is 256 or more, so an
+accepted signature's index is a valid position in a caller's 256-entry replay record. -/
+theorem leaf_index (pk : VerifyingKey) (m : Array U8 32#usize) (sig : Signature) :
+    ∃ r, Signature.leaf sig = Result.ok r ∧ r.val = beNat ((octets sig).take 4) ∧
+      (256 ≤ r.val → VerifyingKey.verify pk m sig =
+        Result.ok (core.result.Result.Err solana_winternitz.Error.InvalidSignature)) := sorry
+
+/-- Claim 3. About the spec alone: in a tree of `2 ^ height` leaves built by `layer`, the
+`authPath` of any leaf climbs from that leaf to `root`. -/
 theorem path_complete (p : List UInt8) (leaves : List (List UInt8)) (leaf : Nat)
     (hleaves : leaves.length = 2 ^ height ∧ ∀ l ∈ leaves, l.length = 23)
     (hleaf : leaf < 2 ^ height) :

@@ -37,7 +37,8 @@ AENEAS=~/code/aeneas WINTERNITZ=../solana-winternitz formal/extract.sh
 
 `WINTERNITZ` is the solana-winternitz checkout Cargo resolves. Aeneas prints two warnings
 about `core::iter::range::Step` fields missing from its Lean model; the extracted code does
-not use them. `Spec/Vectors.lean` is `tests/vectors.json` as byte literals.
+not use them. The same script writes `Spec/Vectors.lean` from `tests/vectors.json`
+(`formal/vectors.py`) and refuses a `WINTERNITZ` that is not the source Cargo resolved.
 
 The layout (root modules, `comparator.json`, CI) is kept in sync by
 `python3 formal/fv_init.py . --aeneas d86aa34c75fd036ac139eb6e65da1cacc5492d0f solana-xmss`.

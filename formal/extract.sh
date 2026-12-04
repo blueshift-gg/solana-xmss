@@ -23,6 +23,8 @@ rm -f "$dest"/Spec/Extracted/SolanaXmss/*_Template.lean
 # Source comments name the dependency by where Cargo found it; make that location-free.
 wsrc=$(cd "$root" && cargo metadata --format-version 1 | python3 -c \
   'import json,sys,os;print(os.path.dirname(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"]=="solana-winternitz")))')
+# The Lean copied below must be the Lean of the Rust extracted above.
+diff -r "$wsrc/src" "$WINTERNITZ/src" >/dev/null || { echo "WINTERNITZ is not the solana-winternitz Cargo resolves ($wsrc)" >&2; exit 1; }
 sed -i.bak "s|$wsrc/|solana-winternitz/|g" "$dest"/Spec/Extracted/SolanaXmss/{Types,Funs}.lean
 rm -f "$dest"/Spec/Extracted/SolanaXmss/*.bak
 
@@ -30,6 +32,8 @@ rm -f "$dest"/Spec/Extracted/SolanaXmss/*.bak
 # copied files import this extraction and open that namespace; nothing else changes.
 w=$WINTERNITZ/formal; mkdir -p "$dest/Proofs/SolanaWinternitz"
 cp "$w"/Spec/{Keccak,Winternitz,Bridge}.lean "$dest/Spec/"
+mkdir -p "$dest/Spec/Vectors" && cp "$w/Spec/Vectors/Keccak.lean" "$dest/Spec/Vectors/"
+python3 "$root/formal/vectors.py" "$root/tests/vectors.json" "$dest/Spec/Vectors.lean"
 retarget() { sed -e 's/Spec\.Extracted\.SolanaWinternitz\./Spec.Extracted.SolanaXmss./' \
   -e 's/^\(open .*\) solana_winternitz$/\1 solana_xmss solana_xmss.solana_winternitz/' \
   -e 's/^namespace solana_winternitz$/namespace solana_xmss/' \
