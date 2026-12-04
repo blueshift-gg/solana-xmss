@@ -3,7 +3,7 @@ name = "solana-xmss"
 authors = ["L0STE"]
 description = "Post-quantum hash-based signatures for Solana programs: a 256-leaf DKKW25 generalized XMSS tree over solana-winternitz's target-sum Winternitz keys, verified with the sol_keccak256 syscall"
 license = "MIT"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
 repository = "https://github.com/blueshift-gg/solana-xmss"
@@ -22,10 +22,10 @@ static-syscalls = ["solana-winternitz/static-syscalls"]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
 
 [dependencies]
-solana-winternitz = { version = "0.3.0", default-features = false }
+solana-winternitz = { version = "0.4.0", default-features = false }
 
 [dev-dependencies]
-solana-winternitz = { version = "0.3.0", features = ["sign"] }
+solana-winternitz = { version = "0.4.0", features = ["sign"] }
 serde_json = "1"
 
 [workspace]
@@ -35,4 +35,8 @@ default-members = ["."]
 [profile.release]
 lto = "fat"
 codegen-units = 1
+opt-level = 3
+
+# Tests search about 2^20 salts for each signature.
+[profile.dev]
 opt-level = 3

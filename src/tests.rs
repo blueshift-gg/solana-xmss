@@ -31,7 +31,7 @@ fn key(tag: u8) -> SecretKey {
     SecretKey::from_secrets(&secrets, [0x50 ^ tag; PARAMETER_LEN]).unwrap()
 }
 
-/// The first accepted counter, LE32 padded to 21 bytes.
+/// The first accepted counter, LE32 padded to 25 bytes.
 fn salt(parameter: &[u8; PARAMETER_LEN], leaf: u32, message: &[u8; MESSAGE_LEN]) -> [u8; SALT_LEN] {
     let mut counter = 0u32;
     sample_salt(parameter, leaf, message, |salt| {
@@ -77,7 +77,7 @@ fn temp_dir(name: &str) -> std::path::PathBuf {
 #[test]
 fn encodings_have_their_documented_sizes() {
     assert_eq!(PUBLIC_KEY_LEN, 41);
-    assert_eq!(SIGNATURE_LEN, 1037);
+    assert_eq!(SIGNATURE_LEN, 1041);
     assert_eq!(SIGNATURE_LEN, 4 + SALT_LEN + ELEMENTS_LEN + 8 * ELEMENT_LEN);
 }
 
@@ -255,7 +255,7 @@ fn regenerate_sampled_vectors() {
         serde_json::json!({ "leaf": leaf, "signature": to_hex(&sign(&sk, leaf, &message(&leaf.to_le_bytes())).0) })
     }).collect();
     std::fs::write("tests/sampled.json", serde_json::to_string_pretty(&serde_json::json!({
-        "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; message = leaf LE32 padded to 32 bytes; salt = first accepted counter LE32 padded to 21 bytes.",
+        "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; message = leaf LE32 padded to 32 bytes; salt = first accepted counter LE32 padded to 25 bytes.",
         "public_key": to_hex(&sk.verifying_key().0), "signatures": signatures,
     })).unwrap() + "\n").unwrap();
 }
@@ -281,7 +281,7 @@ fn sdk_encoding_contract() {
         key.verify(&[0; MESSAGE_LEN], &signature),
         Err(Error::InvalidSignature)
     );
-    assert_eq!(Signature::from_slice(&[0; 1036]), Err(Error::InvalidLength));
+    assert_eq!(Signature::from_slice(&[0; 1040]), Err(Error::InvalidLength));
 }
 
 /// Verify-only known answers, checked byte for byte by the Rust and
@@ -355,7 +355,7 @@ fn regenerate_verify_vectors() {
     std::fs::write(
         "tests/vectors.json",
         serde_json::to_string_pretty(&serde_json::json!({
-            "test_inputs": "Public test data only, as tests/sampled.json: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 21 bytes. Every invalid case must fail verification.",
+            "test_inputs": "Public test data only, as tests/sampled.json: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 25 bytes. Every invalid case must fail verification.",
             "public_key": to_hex(&tree_pk.0),
             "cases": cases,
         }))

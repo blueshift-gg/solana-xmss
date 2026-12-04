@@ -35,8 +35,8 @@ a record below a caller-supplied lower bound without advancing it.
 
 Keep one authoritative key file on a trusted local filesystem, using
 the same path. Never restore an older state or remove the permanent
-`.lock` sidecar. Rust and TypeScript share the record and lock formats, and
-key files from `@blueshift-gg/solana-winternitz` 0.2's `xmss` signer open unchanged.
+`.lock` sidecar. Rust and TypeScript share the record and lock formats. Key
+files from before 0.2 hold keys for the earlier parameters and are refused.
 `SigningKey` requires Bun on macOS or Linux with glibc; the pure package root also
 runs in browsers, workers and Node.
 

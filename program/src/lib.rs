@@ -47,7 +47,7 @@ fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     Ok(())
 }
 
-// [1][digest: 32][signature: 1037]. Each leaf verifies once, in any order.
+// [1][digest: 32][signature: 1041]. Each leaf verifies once, in any order.
 fn verify(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     let (digest, signature) = data
         .split_first_chunk::<MESSAGE_LEN>()
