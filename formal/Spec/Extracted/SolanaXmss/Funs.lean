@@ -252,7 +252,7 @@ impl_def
 }
 
 /-- [solana_winternitz::PARAMETER_LEN]
-    Source: 'solana-winternitz/src/lib.rs', lines 29:0-29:30
+    Source: 'solana-winternitz/src/lib.rs', lines 28:0-28:30
     Name pattern: [solana_winternitz::PARAMETER_LEN]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "solana_winternitz::PARAMETER_LEN"]

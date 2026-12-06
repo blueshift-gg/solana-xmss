@@ -78,7 +78,7 @@ cd formal && lake exe cache get && lake build
 | `Claims/SolanaXmss.lean` | 128 | the claims |
 | `Spec/Extracted/SolanaXmss/{Funs,Types}External.lean` | 46, 12 | copies of solana-winternitz's models of four `core` functions and the opaque `Keccak256` type |
 | `formal/extract.sh`, `formal/vectors.py` | 61, 38 | make the copies (`sed` rewrites of imports, namespaces and source paths) and the vector data |
-| solana-winternitz `src/hash.rs`, `src/syscalls.rs` | — | outside the claims: they hold for any `Hash`. That `Keccak256` computes Keccak-256 (a syscall on chain) is trusted |
+| solana-winternitz `src/hash.rs`, `solana-define-syscall` | — | outside the claims: they hold for any `Hash`. That `Keccak256` computes Keccak-256 (a syscall on chain) is trusted |
 | Aeneas's Lean models of `core` (`from_be_bytes`, slice-to-array `try_from`, `Range::next`, indexing, shifts) | — | part of the Aeneas library at the pinned commit |
 | Lean compiler and interpreter | — | run the `#guard` vector checks |
 | Charon, Aeneas (pins above) | — | translate Rust to Lean; the extracted code is run on the crate's vectors |

@@ -71,7 +71,7 @@ structure solana_winternitz.encoding.Encoding (Self : Type _) (Self_Codeword :
 def solana_winternitz.encoding.TargetSum (T : Std.U16) := Unit
 
 /-- [solana_winternitz::Error]
-    Source: 'solana-winternitz/src/lib.rs', lines 46:0-46:14
+    Source: 'solana-winternitz/src/lib.rs', lines 45:0-45:14
     Name pattern: [solana_winternitz::Error]
     Visibility: public -/
 @[discriminant isize, rust_type "solana_winternitz::Error"]

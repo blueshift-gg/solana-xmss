@@ -15,8 +15,6 @@ include = ["/src", "/tests", "/LICENSE", "/README.md"]
 default = []
 # Host-only signing: secrets cannot be kept private on-chain.
 sign = ["solana-winternitz/sign"]
-# Enable the static-syscall ABI when the toolchain omits its target feature.
-static-syscalls = ["solana-winternitz/static-syscalls"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

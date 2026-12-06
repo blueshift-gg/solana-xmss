@@ -16,7 +16,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 # `PhantomData` and formatter models Aeneas's library lacks.
 (cd "$root" && "$AENEAS/charon/bin/charon" cargo --preset=aeneas \
   --include 'solana_winternitz' \
-  --opaque 'solana_winternitz::hash' --opaque 'solana_winternitz::syscalls' \
+  --opaque 'solana_winternitz::hash' \
   --exclude 'solana_xmss::generic::{impl core::clone::Clone for _}' \
   --exclude 'solana_winternitz::generic::{impl core::clone::Clone for _}' \
   --exclude 'solana_xmss::generic::{impl core::marker::Copy for _}' \
