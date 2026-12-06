@@ -19,7 +19,7 @@ fn create_sign_and_verify_leaves() {
 
     // Secrets remain in the host key file. Only the public key and signatures go on-chain.
     let mut signer = SigningKey::create(directory.join("tree.key")).unwrap();
-    let public_key = signer.verifying_key().to_bytes();
+    let public_key = *signer.verifying_key().as_bytes();
     let first = ([7; 32], signer.sign(&[7; 32]).unwrap());
     let second = ([8; 32], signer.sign(&[8; 32]).unwrap());
 
@@ -48,8 +48,8 @@ fn create_sign_and_verify_leaves() {
         .unwrap()
         .1;
     assert_eq!(stored.data[0], 1);
-    assert_eq!(&stored.data[1..42], &public_key[..]);
-    assert_eq!(&stored.data[42..], &[0; 32]);
+    assert_eq!(&stored.data[1..51], &public_key[..]);
+    assert_eq!(&stored.data[51..], &[0; 32]);
     eprintln!("create: {} CU", created.compute_units_consumed);
     assert!(
         svm.process_instruction(&create, &created.resulting_accounts)

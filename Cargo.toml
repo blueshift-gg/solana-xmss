@@ -1,7 +1,7 @@
 [package]
 name = "solana-xmss"
 authors = ["L0STE"]
-description = "Post-quantum hash-based signatures for Solana programs: a 256-leaf DKKW25 generalized XMSS tree over solana-winternitz's target-sum Winternitz keys, verified with the sol_keccak256 syscall"
+description = "Post-quantum hash-based signatures for Solana programs: a 256-leaf DKKW25 generalized XMSS tree over solana-winternitz's target-sum Winternitz keys and the hash you choose, verified with syscalls"
 license = "MIT"
 version = "0.2.0"
 edition = "2024"

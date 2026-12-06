@@ -7,7 +7,7 @@ export const LEAVES = 1 << HEIGHT;
 /** `(ep, ρ, σ_OTS, path_ep)` of Construction 3, `ep` as u32 big-endian. */
 export const SIGNATURE_LEN = 4 + SALT_LENGTH + ELEMENTS_LENGTH + HEIGHT * ELEMENT_LENGTH;
 
-/** A signature under one leaf, 1,041 bytes. */
+/** A signature under one leaf, 1,437 bytes. */
 export class Signature {
   static readonly BYTE_LEN = SIGNATURE_LEN;
   readonly #bytes: Uint8Array;

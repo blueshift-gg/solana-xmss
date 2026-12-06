@@ -1,8 +1,8 @@
 import { CryptoError, bytes, equal, leaf, node, MESSAGE_LEN, SALT_LENGTH, ELEMENTS_LENGTH, ELEMENT_LENGTH } from '@blueshift-gg/solana-winternitz/primitives';
 import { HEIGHT, LEAVES, Signature } from './signature.js';
 
-/** `root || P`, 41 bytes. */
-export const PUBLIC_KEY_LEN = 41;
+/** `root || P`, 50 bytes. */
+export const PUBLIC_KEY_LEN = 50;
 
 const SALT = 4;
 const ELEMENTS = SALT + SALT_LENGTH;

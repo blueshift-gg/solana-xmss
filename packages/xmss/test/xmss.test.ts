@@ -62,7 +62,7 @@ test.each(vectors.cases)('vector: $name', ({ message, signature, valid }) => {
 // Deliberately non-random public inputs, matching the Rust fixture generator.
 /** Whether the salted digest meets the target sum (the leaf exists). */
 function accepts(salt: Uint8Array, parameter: Uint8Array, leaf: number, message: Uint8Array): boolean {
-  return committedLeaf(parameter, leaf, salt, new Uint8Array(828), message) !== undefined;
+  return committedLeaf(parameter, leaf, salt, new Uint8Array(1152), message) !== undefined;
 }
 
 function acceptedSalt(parameter: Uint8Array, leaf: number, message: Uint8Array): Uint8Array {
@@ -73,11 +73,11 @@ function acceptedSalt(parameter: Uint8Array, leaf: number, message: Uint8Array):
   }
 }
 
-const sampledTree = SecretKey.fromSecrets(Uint8Array.from({ length: 256 * 828 }, (_, i) => (i % 251) ^ 7), new Uint8Array(18).fill(0x57));
+const sampledTree = SecretKey.fromSecrets(Uint8Array.from({ length: 256 * 1152 }, (_, i) => (i % 251) ^ 7), new Uint8Array(18).fill(0x57));
 test.each(sampled.signatures)('explicit chain starts reproduce Rust signing at leaf $leaf', ({ leaf, signature }) => {
   const message = new Uint8Array(32);
   new DataView(message.buffer).setUint32(0, leaf, true);
-  const sig = sampledTree.signAtWithSalt(leaf, message, acceptedSalt(sampledTree.verifyingKey().toBytes().subarray(23), leaf, message));
+  const sig = sampledTree.signAtWithSalt(leaf, message, acceptedSalt(sampledTree.verifyingKey().toBytes().subarray(32), leaf, message));
   expect(hex(sampledTree.verifyingKey().toBytes())).toBe(sampled.public_key);
   expect(hex(sig.toBytes())).toBe(signature);
   (sampledTree.verifyingKey()).verify(message, sig);
@@ -167,11 +167,11 @@ test('inputs are range-checked', () => {
   const p = new Uint8Array(PARAMETER_LEN);
   const m = new Uint8Array(MESSAGE_LEN);
   expectCode(() => sampledTree.signAtWithSalt(LEAVES, m, new Uint8Array(25)), 'InvalidEncoding');
-  expectCode(() => SecretKey.fromSecrets(new Uint8Array(828), p), 'InvalidLength');
+  expectCode(() => SecretKey.fromSecrets(new Uint8Array(1152), p), 'InvalidLength');
   expectCode(() => Signature.fromBytes(new Uint8Array(1040)), 'InvalidLength');
-  expectCode(() => VerifyingKey.fromBytes(new Uint8Array(40)), 'InvalidLength');
-  expect(PUBLIC_KEY_LEN).toBe(41);
-  expect(SIGNATURE_LEN).toBe(1041);
+  expectCode(() => VerifyingKey.fromBytes(new Uint8Array(49)), 'InvalidLength');
+  expect(PUBLIC_KEY_LEN).toBe(50);
+  expect(SIGNATURE_LEN).toBe(1437);
 });
 
 test('one-time and tree signatures are not interchangeable', () => {
@@ -194,7 +194,7 @@ test('entropy failure, salt exhaustion, and write failure release no signature',
     expect(signer.nextLeaf()).toBe(1);
     // One known rejected candidate repeated K times deterministically forces exhaustion.
     const bad = new Uint8Array(25);
-    const parameter = signer.verifyingKey().toBytes().subarray(23);
+    const parameter = signer.verifyingKey().toBytes().subarray(32);
     for (let counter = 0; ; counter++) {
       new DataView(bad.buffer).setUint32(0, counter, true);
       if (!accepts(bad, parameter, 1, m)) break;
@@ -228,7 +228,7 @@ test('encoded values own their bytes', () => {
   const signature = Signature.fromBytes(encoded);
   encoded.fill(0); signature.toBytes().fill(0);
   expect(signature.toBytes()).toEqual(new Uint8Array(Signature.BYTE_LEN).fill(9));
-  const key = VerifyingKey.fromBytes(new Uint8Array(41).fill(7));
+  const key = VerifyingKey.fromBytes(new Uint8Array(50).fill(7));
   expectCode(() => key.verify(new Uint8Array(31), signature), 'InvalidLength');
   expectCode(() => key.verify(new Uint8Array(32), signature), 'InvalidSignature');
 });

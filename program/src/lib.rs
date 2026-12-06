@@ -30,7 +30,7 @@ fn process_instruction(id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
     }
 }
 
-// [0][public key: 41]. Allocate with the System Program first.
+// [0][public key: 50]. Allocate with the System Program first.
 fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     if !account.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
@@ -47,7 +47,7 @@ fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     Ok(())
 }
 
-// [1][digest: 32][signature: 1041]. Each leaf verifies once, in any order.
+// [1][digest: 32][signature: 1437]. Each leaf verifies once, in any order.
 fn verify(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     let (digest, signature) = data
         .split_first_chunk::<MESSAGE_LEN>()
@@ -60,12 +60,10 @@ fn verify(account: &AccountInfo, data: &[u8]) -> ProgramResult {
         1 => {}
         _ => return Err(ProgramError::InvalidAccountData),
     }
-    VerifyingKey::ref_from_bytes(&bytes[1..KEY_END])
+    let leaf = VerifyingKey::ref_from_bytes(&bytes[1..KEY_END])
         .map_err(|_| ProgramError::InvalidAccountData)?
         .verify(digest, signature)
-        .map_err(|_| ProgramError::Custom(1))?;
-    // Verification checks the leaf bound before it is used to index the bitmap.
-    let leaf = signature.leaf() as usize;
+        .map_err(|_| ProgramError::Custom(1))? as usize;
     let used = &mut bytes[KEY_END + leaf / 8];
     let mask = 1 << (leaf % 8);
     if *used & mask != 0 {
