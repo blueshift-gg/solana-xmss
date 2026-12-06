@@ -4,19 +4,33 @@ Lean 4 proofs for the `solana-xmss` verifier. The claims are the theorems in
 [`Claims/SolanaXmss.lean`](Claims/SolanaXmss.lean); each has a proof under `Proofs/` that
 `lake comparator` checks in CI.
 
+## What is claimed
+
+The verifier is generic over a `Hash` and a `TreeEncoding`, and so are the claims: for
+every hash implementation that computes some function `H` (`Spec.Bridge.Models`) and every
+tree encoding that is some spec encoding `E` (`Spec.Bridge.TreeEncodingModels`), `verify`
+never panics and returns `Ok(leaf)` exactly when DKKW25's Ver accepts at that leaf (claim
+1), and an honest signature at any leaf is accepted at it (claim 2b). Every accepted leaf
+is below 256 with no assumption at all about the hash or the encoding (claim 2), which is
+what the example program's replay bitmap indexes by. Claim 3 says the crate's
+`TargetSum<T>`, `Checksum<4>` and `Checksum<8>` tree encodings are their spec encodings
+(`Encoding` is sealed, so these are all of them), claim 3b states claim 1 for the default
+`VerifyingKey`, and claim 4 is honest authentication paths in the spec.
+
 ## Layout
 
 | Path | What | Who writes it |
 |---|---|---|
 | `Spec/Xmss.lean` | DKKW25 (ePrint 2025/055) Construction 3, transcribed | by hand, reviewed |
-| `Spec/Keccak.lean`, `Spec/Winternitz.lean`, `Spec/Bridge.lean` | The Winternitz specs | **copied from solana-winternitz by `extract.sh`, never edit** |
+| `Spec/Keccak.lean`, `Spec/Winternitz.lean`, `Spec/Bridge.lean` | The Winternitz specs and `Models`, `EncodingModels` | **copied from solana-winternitz by `extract.sh`, never edit** |
 | `Spec/Vectors.lean`, `Spec/Vectors/Xmss.lean` | Test data from `tests/vectors.json`; the spec run on it | generated; by hand |
 | `Spec/Vectors/Keccak.lean` | Keccak-256 on OpenSSL vectors, checked by the kernel | **copied from solana-winternitz, never edit** |
 | `Spec/Extracted/SolanaXmss/{Types,Funs}.lean` | The shipped Rust, with the solana-winternitz code it calls, as Lean | **Aeneas, never edit** |
-| `Spec/Extracted/SolanaXmss/FunsExternal.lean` | Models of what Aeneas leaves external | **copied from solana-winternitz, never edit** |
-| `Spec/ExtractedVectors.lean` | The extracted Rust run on the crate's vectors | by hand |
+| `Spec/TreeBridge.lean` | `TreeEncodingModels`: a Rust tree encoding is a spec encoding | by hand, trusted |
+| `Spec/Extracted/SolanaXmss/{Types,Funs}External.lean` | Models of what Aeneas leaves external | **copied from solana-winternitz, never edit** |
+| `Spec/ExtractedVectors.lean` | The extracted Rust run on the crate's vectors, under a Keccak `Hash` instance | by hand |
 | `Claims/` | Every claim, ending `:= sorry` | by hand, trusted |
-| `Proofs/SolanaWinternitz/Lemmas.lean` | solana-winternitz's correspondence lemmas, re-checked against this extraction | **copied, never edit** |
+| `Proofs/SolanaWinternitz/Lemmas.lean`, `Proofs/SolanaWinternitz/Encodings/Lemmas.lean` | solana-winternitz's leaf, node and encoding lemmas, re-checked against this extraction | **copied, never edit** |
 | `Proofs/SolanaXmss/` | The claims with proofs | untrusted, checked by `lake comparator` |
 
 The Winternitz files are copies because both harnesses own a Lake library called `Spec`, so
@@ -55,33 +69,35 @@ cd formal && lake exe cache get && lake build
 
 | Component | Lines | Why trusted |
 |---|---|---|
-| `Spec/Xmss.lean` | 59 | DKKW25 Construction 3 transcription; pinned by the crate's eleven vectors and an independent Python/OpenSSL verifier |
-| `Spec/Keccak.lean`, `Spec/Winternitz.lean`, `Spec/Bridge.lean` | 114, 110, 36 | copies of solana-winternitz's specs; see its `formal/README.md` |
-| `Claims/SolanaXmss.lean` | 39 | the claims |
-| `Spec/Extracted/SolanaXmss/FunsExternal.lean` | 78 | copy of solana-winternitz's models of `hashv` and of six `core` functions, five of which this extraction uses |
-| `formal/extract.sh`, `formal/vectors.py` | 43, 38 | make the copies (six `sed` rewrites of imports, namespaces and source paths) and the vector data |
-| solana-winternitz `src/hash.rs`, `src/syscalls.rs` | 33, 67 | `hashv` is modelled as Keccak-256 |
-| `ref_from_bytes` (the `fixed_bytes!` macro) | 5 | `unsafe` cast, excluded from extraction; the example program reaches `verify` through it |
+| `Spec/Xmss.lean` | 66 | DKKW25 Construction 3 transcription; pinned by the crate's eleven vectors and an independent Python/OpenSSL verifier |
+| `Spec/TreeBridge.lean` | 39 | what "a Rust tree encoding is `E`" and "`verify` answers as the spec" mean |
+| `Spec/Keccak.lean`, `Spec/Winternitz.lean`, `Spec/Bridge.lean` | 115, 150, 92 | copies of solana-winternitz's; see its `formal/README.md` |
+| `Claims/SolanaXmss.lean` | 125 | the claims |
+| `Spec/Extracted/SolanaXmss/{Funs,Types}External.lean` | 46, 12 | copies of solana-winternitz's models of four `core` functions and the opaque `Keccak256` type |
+| `formal/extract.sh`, `formal/vectors.py` | 53, 38 | make the copies (`sed` rewrites of imports, namespaces and source paths) and the vector data |
+| solana-winternitz `src/hash.rs`, `src/syscalls.rs` | — | outside the claims: they hold for any `Hash`. That `Keccak256` computes Keccak-256 (a syscall on chain) is trusted |
+| `VerifyingKey::ref_from_bytes` (`src/lib.rs`) | 6 | `unsafe` cast to the `repr(transparent)` key, excluded from extraction, no Miri or Kani harness; the example program reaches `verify` through it |
 | Aeneas's Lean models of `core` (`from_be_bytes`, slice-to-array `try_from`, `Range::next`, indexing, shifts) | — | part of the Aeneas library at the pinned commit |
 | Lean compiler and interpreter | — | run the `#guard` vector checks |
-| Charon, Aeneas (pins in `README.md`) | — | translate Rust to Lean; the extracted code is run on the crate's vectors |
+| Charon, Aeneas (pins above) | — | translate Rust to Lean; the extracted code is run on the crate's vectors |
 | rustc, LLVM sBPF backend, the SVM | — | compile and run what Aeneas read |
 | Lean 4 kernel, `propext`, `Quot.sound`, `Classical.choice` | — | check the proofs |
 
 ## Not covered
 
-- Unforgeability. It rests on Keccak-256 truncated to 184 bits (DKKW25, Theorems 1 and 2)
-  and is a pen-and-paper argument; the solana-winternitz claims `encode_sound`,
-  `incomparable` and `hash_inputs_distinct` are the mechanised parts of it.
+- Unforgeability. It rests on the hash (DKKW25, Theorems 1 and 2) and is a pen-and-paper
+  argument; the solana-winternitz claims `codewords`, `incomparable` and
+  `hash_inputs_distinct` are the mechanised parts of it.
 - Signing, key files, the TypeScript package.
 - Constant time: the verifier holds no secrets.
 - Compute-unit cost.
 - **Replay.** Nothing here says a leaf is used once; that is the caller's state.
-- **End-to-end completeness** is not one theorem, and the shipped signer is not extracted:
-  there is no spec Sign for the tree. It would compose claim 3, solana-winternitz's
-  `complete` (an honestly signed leaf verifies) and claim 1.
+- **The shipped signer** is not extracted: claim 2b's Gen and Sign are the spec's, pinned
+  to the Rust signer by the vectors.
 - **From transaction bytes to `verify`.** The byte wrappers have no claim.
-- **The on-chain hash.** `hashv` on sBPF is trusted to be Keccak-256.
+- **Which function a hash computes.** Every claim holds for any `Hash` computing some `H`
+  with 32-byte outputs; that `Keccak256` is Keccak-256 is trusted, and only the vectors run
+  Keccak. The `Checksum` and `Sha256` trees have no vectors.
 - **A whole verification** in the spec is checked compiled (`#guard`), not by the kernel.
 - **The copies** match solana-winternitz only as far as CI's `extract` job diffs them, and
   that job follows a branch until 0.4.0 is tagged.
@@ -92,8 +108,9 @@ cd formal && lake exe cache get && lake build
   published: the path override is not on the runner. Once it follows a tag, a later fix to
   the sibling's Lean reaches this repo only when the copy is regenerated by hand.
 - **A `cfg` fork.** Charon extracts the host build. A `#[cfg(target_os = "solana")]` branch
-  in the verify path would not reach Lean; there is none today (only `hashv`, trusted
+  in the verify path would not reach Lean; there is none today (only the hash, trusted
   above), and nothing in CI forbids one until the `.so` differential exists.
-- **The range check and the root comparison** are pinned by the proofs and by no vector:
-  the "leaf 256" vector is refused with or without the check. The TypeScript package is
+- **The range check** is pinned by the proofs (claims 1 and 2) and by no vector: under
+  Keccak an index of 256 or more never climbs to the root, so the "leaf 256" vector is
+  refused with or without it. The TypeScript package is
   tested on vectors only.

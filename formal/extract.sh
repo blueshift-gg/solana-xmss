@@ -15,7 +15,14 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 (cd "$root" && "$AENEAS/charon/bin/charon" cargo --preset=aeneas \
   --include 'solana_winternitz' \
   --opaque 'solana_winternitz::hash' --opaque 'solana_winternitz::syscalls' \
-  --exclude 'solana_xmss::_::ref_from_bytes' --exclude 'solana_winternitz::_::ref_from_bytes' \
+  --exclude 'solana_xmss::generic::_::ref_from_bytes' \
+  --exclude 'solana_winternitz::generic::_::ref_from_bytes' \
+  --exclude 'solana_xmss::generic::{impl core::fmt::Debug for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::fmt::Debug for _}' \
+  --exclude 'solana_xmss::generic::{impl core::hash::Hash for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::hash::Hash for _}' \
+  --exclude 'solana_xmss::generic::{impl core::convert::From<_> for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::convert::From<_> for _}' \
   --dest-file "$tmp/solana_xmss.llbc" >/dev/null)
 "$AENEAS/bin/aeneas" -backend lean -split-files -use-lean-modules false -all-computable \
   -dest "$dest" -subdir Spec/Extracted/SolanaXmss "$tmp/solana_xmss.llbc" >/dev/null
@@ -30,14 +37,17 @@ rm -f "$dest"/Spec/Extracted/SolanaXmss/*.bak
 
 # The Winternitz functions are extracted above as `solana_xmss.solana_winternitz.*`, so the
 # copied files import this extraction and open that namespace; nothing else changes.
-w=$WINTERNITZ/formal; mkdir -p "$dest/Proofs/SolanaWinternitz"
-cp "$w"/Spec/{Keccak,Winternitz,Bridge}.lean "$dest/Spec/"
+w=$WINTERNITZ/formal; mkdir -p "$dest/Proofs/SolanaWinternitz/Encodings"
+cp "$w"/Spec/{Keccak,Winternitz}.lean "$dest/Spec/"
 mkdir -p "$dest/Spec/Vectors" && cp "$w/Spec/Vectors/Keccak.lean" "$dest/Spec/Vectors/"
 python3 "$root/formal/vectors.py" "$root/tests/vectors.json" "$dest/Spec/Vectors.lean"
 retarget() { sed -e 's/Spec\.Extracted\.SolanaWinternitz\./Spec.Extracted.SolanaXmss./' \
   -e 's/^\(open .*\) solana_winternitz$/\1 solana_xmss solana_xmss.solana_winternitz/' \
   -e 's/^namespace solana_winternitz$/namespace solana_xmss/' \
-  -e 's/^end solana_winternitz$/end solana_xmss/' \
-  -e 's/^def hash\.hashv /def solana_winternitz.hash.hashv /' "$1" > "$2"; }
-retarget "$w/Spec/Extracted/SolanaWinternitz/FunsExternal.lean" "$dest/Spec/Extracted/SolanaXmss/FunsExternal.lean"
+  -e 's/^end solana_winternitz$/end solana_xmss/' "$1" > "$2"; }
+retarget "$w/Spec/Bridge.lean" "$dest/Spec/Bridge.lean"
+for f in Types Funs; do
+  retarget "$w/Spec/Extracted/SolanaWinternitz/${f}External.lean" "$dest/Spec/Extracted/SolanaXmss/${f}External.lean"
+done
 retarget "$w/Proofs/SolanaWinternitz/Lemmas.lean" "$dest/Proofs/SolanaWinternitz/Lemmas.lean"
+retarget "$w/Proofs/SolanaWinternitz/Encodings/Lemmas.lean" "$dest/Proofs/SolanaWinternitz/Encodings/Lemmas.lean"

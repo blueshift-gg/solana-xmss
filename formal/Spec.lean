@@ -3,8 +3,10 @@ import Spec.Bridge
 import Spec.Extracted.SolanaXmss.Funs
 import Spec.Extracted.SolanaXmss.FunsExternal
 import Spec.Extracted.SolanaXmss.Types
+import Spec.Extracted.SolanaXmss.TypesExternal
 import Spec.ExtractedVectors
 import Spec.Keccak
+import Spec.TreeBridge
 import Spec.Vectors
 import Spec.Vectors.Keccak
 import Spec.Vectors.Xmss
