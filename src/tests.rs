@@ -1,17 +1,23 @@
 use serde_json::Value;
 use std::vec::Vec;
 
-use solana_winternitz::{SALT_LEN, TARGET_SUM, hazmat::sample_salt, primitives::ELEMENT_LEN};
+use solana_winternitz::{
+    SALT_LEN, TARGET_SUM,
+    hazmat::{Leaves, sample_salt},
+    primitives::ELEMENT_LEN,
+};
 
 /// The default encoding and the length of its chain elements.
 type Sum = crate::TargetSum<TARGET_SUM>;
 const ELEMENTS_LEN: usize = <Sum as crate::Encoding>::ELEMENTS_LEN;
 
-use crate::hazmat::{RawKey, SecretKey};
+use crate::hazmat::{RawKey, SEED_LEN, SecretKey};
 use crate::{
-    Error, LEAVES, MESSAGE_LEN, PARAMETER_LEN, PUBLIC_KEY_LEN, SIGNATURE_LEN, Signature,
+    Error, Keccak256, LEAVES, MESSAGE_LEN, PARAMETER_LEN, PUBLIC_KEY_LEN, SIGNATURE_LEN,
     SigningError, SigningKey, VerifyingKey,
 };
+
+type Tree = SecretKey<Keccak256, Sum>;
 
 fn hex(s: &str) -> Vec<u8> {
     (0..s.len())
@@ -24,12 +30,13 @@ fn to_hex(b: &[u8]) -> std::string::String {
     b.iter().map(|x| std::format!("{x:02x}")).collect()
 }
 
-// Deliberately non-random public test data, never a production derivation.
-fn key(tag: u8) -> SecretKey {
-    let secrets: Vec<u8> = (0..LEAVES as usize * ELEMENTS_LEN)
-        .map(|i| (i % 251) as u8 ^ tag)
-        .collect();
-    SecretKey::from_secrets(&secrets, [0x50 ^ tag; PARAMETER_LEN]).unwrap()
+/// Public test seeds only.
+fn seed(tag: u8) -> [u8; SEED_LEN] {
+    [tag; SEED_LEN]
+}
+
+fn key(tag: u8) -> Tree {
+    Tree::from_seed(&seed(tag))
 }
 
 /// The first accepted counter, LE32 padded to 25 bytes.
@@ -59,8 +66,8 @@ fn bad_salt(parameter: &[u8; PARAMETER_LEN], leaf: u32, m: &[u8; MESSAGE_LEN]) -
         .unwrap()
 }
 
-fn sign(key: &SecretKey, leaf: u32, message: &[u8; MESSAGE_LEN]) -> Signature {
-    key.sign_at_with_salt(leaf, message, &salt(key.parameter(), leaf, message))
+fn sign(key: &Tree, leaf: u32, message: &[u8; MESSAGE_LEN]) -> Vec<u8> {
+    key.sign_with_salt(leaf, message, &salt(key.parameter(), leaf, message))
         .unwrap()
 }
 
@@ -89,7 +96,7 @@ fn encodings_have_their_documented_sizes() {
 fn reference_signatures_verify() {
     let vectors: Value = serde_json::from_str(include_str!("../tests/hash-sig.json")).unwrap();
     let field = |v: &Value, k: &str| hex(v[k].as_str().unwrap());
-    let pk = VerifyingKey::from_bytes(&(field(&vectors, "public_key").try_into().unwrap()));
+    let pk = VerifyingKey::try_from(field(&vectors, "public_key").as_slice()).unwrap();
     let cases = vectors["signatures"].as_array().unwrap();
     assert!(!cases.is_empty());
     for v in cases {
@@ -99,11 +106,10 @@ fn reference_signatures_verify() {
         bytes.extend(field(v, "salt"));
         bytes.extend(field(v, "elements"));
         bytes.extend(field(v, "path"));
-        let sig = Signature::from_bytes(&(bytes.try_into().unwrap()));
-        assert_eq!(pk.verify(&message, &sig), Ok(leaf));
+        assert_eq!(pk.verify(&message, &bytes), Ok(leaf));
         let mut other = message;
         other[0] ^= 1;
-        assert_eq!(pk.verify(&other, &sig), Err(Error::InvalidSignature));
+        assert_eq!(pk.verify(&other, &bytes), Err(Error::InvalidSignature));
     }
 }
 
@@ -111,20 +117,13 @@ fn reference_signatures_verify() {
 /// key of a different scheme with the same bytes refuses its signatures.
 #[test]
 fn schemes_do_not_mix() {
-    use crate::{Keccak256, Sha256, generic};
-    let secrets: Vec<u8> = (0..LEAVES as usize * ELEMENTS_LEN)
-        .map(|i| (i % 251) as u8)
-        .collect();
-    let sk = generic::SecretKey::<Sha256, crate::TargetSum<300>>::from_secrets(
-        &secrets,
-        [9; PARAMETER_LEN],
-    )
-    .unwrap();
+    use crate::{Sha256, generic};
+    let sk = SecretKey::<Sha256, crate::TargetSum<300>>::from_seed(&seed(9));
     let pk = sk.verifying_key();
     let m = message(b"schemes");
     let mut counter = 0u64;
     let sig = sk
-        .sign_at(7, &m, |salt| {
+        .sign(7, &m, |salt| {
             counter += 1;
             salt.fill(0);
             salt[..8].copy_from_slice(&counter.to_le_bytes());
@@ -134,26 +133,21 @@ fn schemes_do_not_mix() {
     assert_eq!(pk.verify(&m, &sig), Ok(7));
     let bytes = *pk.as_bytes();
     for refused in [
-        generic::VerifyingKey::<Sha256, crate::TargetSum<301>>::from_bytes(&bytes).verify(&m, &sig),
-        generic::VerifyingKey::<Keccak256, crate::TargetSum<300>>::from_bytes(&bytes)
-            .verify(&m, &sig),
+        generic::VerifyingKey::<Sha256, crate::TargetSum<301>>::from(bytes).verify(&m, &sig),
+        generic::VerifyingKey::<Keccak256, crate::TargetSum<300>>::from(bytes).verify(&m, &sig),
     ] {
         assert_eq!(refused, Err(Error::InvalidSignature));
     }
 
     // The tree over classical Winternitz: no salt, and a longer signature.
     type Classical = crate::Checksum<4>;
-    let secrets: Vec<u8> = (0..LEAVES as usize * <Classical as crate::Encoding>::ELEMENTS_LEN)
-        .map(|i| (i % 251) as u8)
-        .collect();
-    let sk = generic::SecretKey::<Sha256, Classical>::from_secrets(&secrets, [9; PARAMETER_LEN])
-        .unwrap();
+    let sk = SecretKey::<Sha256, Classical>::from_seed(&seed(9));
     let pk = sk.verifying_key();
-    let sig = sk.sign_at(200, &m, |_| Ok(())).unwrap();
-    assert_eq!(sig.as_bytes().len(), crate::signature_len::<Classical>());
+    let sig = sk.sign(200, &m, |_| Ok(())).unwrap();
+    assert_eq!(sig.len(), crate::signature_len::<Classical>());
     assert_eq!(pk.verify(&m, &sig), Ok(200));
-    let mut tampered = sig;
-    *tampered.as_mut().last_mut().unwrap() ^= 1;
+    let mut tampered = sig.clone();
+    *tampered.last_mut().unwrap() ^= 1;
     assert_eq!(pk.verify(&m, &tampered), Err(Error::InvalidSignature));
     assert_eq!(
         pk.verify(&message(b"other"), &sig),
@@ -172,52 +166,36 @@ fn roundtrip_every_leaf() {
     }
     for leaf in [LEAVES, LEAVES + 1, u32::MAX] {
         let m = message(b"bounds");
-        assert!(sk.sign_at_with_salt(leaf, &m, &[0; SALT_LEN]).is_none());
-        let mut sig = Signature::from_bytes(&([0; SIGNATURE_LEN]));
-        sig.as_mut()[..4].copy_from_slice(&leaf.to_be_bytes());
+        assert!(sk.sign_with_salt(leaf, &m, &[0; SALT_LEN]).is_none());
+        let mut sig = [0; SIGNATURE_LEN];
+        sig[..4].copy_from_slice(&leaf.to_be_bytes());
         assert_eq!(pk.verify(&m, &sig), Err(Error::InvalidSignature));
     }
 }
 
-/// A one-time key over a leaf's chain starts verifies its own signature, but
-/// that signature does not verify against the tree, and the tree's does not
-/// verify against the one-time key.
+/// The tree's leaf-0 one-time signature, alone or relabelled, is no tree
+/// signature, and the tree's is no one-time signature under its key bytes.
 #[test]
 fn one_time_and_tree_signatures_are_not_interchangeable() {
     let tree = key(4);
     let m = message(b"cross");
-    let once = solana_winternitz::hazmat::SecretKey::from_secrets(
-        &tree.secrets()[..ELEMENTS_LEN],
-        *tree.parameter(),
-    )
-    .unwrap();
-    let once_sig = once
-        .sign_at_with_salt(0, &m, &salt(tree.parameter(), 0, &m))
+    let accepted = salt(tree.parameter(), 0, &m);
+    let once_sig = Leaves::<Keccak256, Sum>::new(&seed(4), 8)
+        .sign(0, &m, &accepted)
         .unwrap();
     let tree_sig = sign(&tree, 0, &m);
-    assert_eq!(once.verifying_key().verify(&m, &once_sig), Ok(()));
-    assert_ne!(
-        once.verifying_key().as_bytes(),
-        tree.verifying_key().as_bytes()
-    );
 
     // Same chains, salt and elements; only the tree's path differs.
     let mut relabelled = [0; SIGNATURE_LEN];
-    relabelled[4..4 + once_sig.as_bytes().len()].copy_from_slice(once_sig.as_bytes());
+    relabelled[4..PATH_START].copy_from_slice(&once_sig);
+    assert_eq!(&relabelled[..PATH_START], &tree_sig[..PATH_START]);
     assert_eq!(
-        &relabelled[..PATH_START],
-        &tree_sig.as_bytes()[..PATH_START]
-    );
-    assert_eq!(
-        tree.verifying_key()
-            .verify(&m, &Signature::from_bytes(&relabelled)),
+        tree.verifying_key().verify(&m, &relabelled),
         Err(Error::InvalidSignature)
     );
-    let truncated =
-        solana_winternitz::Signature::try_from(&tree_sig.as_bytes()[4..PATH_START]).unwrap();
     assert_eq!(
-        solana_winternitz::VerifyingKey::from_bytes(tree.verifying_key().as_bytes())
-            .verify(&m, &truncated),
+        solana_winternitz::VerifyingKey::from(*tree.verifying_key().as_bytes())
+            .verify(&m, &tree_sig[4..PATH_START]),
         Err(Error::InvalidSignature)
     );
 }
@@ -231,15 +209,19 @@ fn tampering_is_rejected() {
     let pk = sk.verifying_key();
     let sig = sign(&sk, 77, &m);
     for i in 0..SIGNATURE_LEN {
-        let mut t = sig;
-        t.as_mut()[i] ^= 1;
+        let mut t = sig.clone();
+        t[i] ^= 1;
         assert_eq!(pk.verify(&m, &t), Err(Error::InvalidSignature), "byte {i}");
     }
     for i in 0..PUBLIC_KEY_LEN {
-        let mut p = pk;
-        p.0[i] ^= 1;
-        assert_eq!(p.verify(&m, &sig), Err(Error::InvalidSignature));
+        let mut p = *pk.as_bytes();
+        p[i] ^= 1;
+        assert_eq!(
+            VerifyingKey::from(p).verify(&m, &sig),
+            Err(Error::InvalidSignature)
+        );
     }
+    assert_eq!(pk.verify(&m, &sig[1..]), Err(Error::InvalidLength));
 }
 
 #[test]
@@ -247,8 +229,9 @@ fn signer_allocates_leaves() {
     let dir = temp_dir("signer");
     let path = dir.join("tree.key");
     let (a, b) = (message(b"a"), message(b"b"));
-    let mut signer = SigningKey::create(&path).unwrap();
+    let mut signer = SigningKey::create(&path, &seed(1), 0).unwrap();
     let pk = signer.verifying_key();
+    assert_eq!(pk, key(1).verifying_key());
     let sig_a = signer.sign(&a).unwrap();
     assert_eq!(pk.verify(&a, &sig_a), Ok(0));
     assert_eq!(signer.sign(&a).unwrap(), sig_a);
@@ -266,17 +249,14 @@ fn signer_allocates_leaves() {
         Err(SigningError::Corrupt)
     ));
 
-    // A one-time key file is not a tree's.
-    let once = dir.join("once.key");
-    drop(solana_winternitz::SigningKey::create(&once).unwrap());
-    assert!(matches!(
-        SigningKey::open(&once),
-        Err(SigningError::Corrupt)
-    ));
+    // Restored from its seed after the chain accepted leaf 1.
+    let restored = dir.join("restored.key");
+    let mut signer = SigningKey::create(&restored, &seed(1), 2).unwrap();
+    assert_eq!(pk.verify(&a, &signer.sign(&a).unwrap()), Ok(2));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Explicit test chain starts and accepted salts pin signing in both languages.
+/// Seed-derived keys and accepted salts pin signing in both languages.
 #[test]
 fn sampled_vectors_are_reproduced() {
     let vectors: Value = serde_json::from_str(include_str!("../tests/sampled.json")).unwrap();
@@ -287,19 +267,10 @@ fn sampled_vectors_are_reproduced() {
     for v in vectors["signatures"].as_array().unwrap() {
         let leaf = v["leaf"].as_u64().unwrap() as u32;
         let m = message(&leaf.to_le_bytes());
-        let sig = Signature::try_from(hex(v["signature"].as_str().unwrap()).as_slice()).unwrap();
+        let sig = hex(v["signature"].as_str().unwrap());
         assert_eq!(sign(&sk, leaf, &m), sig);
         assert_eq!(pk.verify(&m, &sig), Ok(leaf));
     }
-}
-
-#[test]
-fn raw_keys_require_all_chain_starts() {
-    let p = [0; PARAMETER_LEN];
-    assert!(SecretKey::from_secrets(&[0; ELEMENTS_LEN], p).is_err());
-    assert!(
-        SecretKey::from_secrets(&std::vec![0; (LEAVES as usize + 1) * ELEMENTS_LEN], p).is_err()
-    );
 }
 
 /// Regenerate `tests/sampled.json`.
@@ -309,39 +280,28 @@ fn regenerate_sampled_vectors() {
     let sk = key(7);
     // Complementary leaf bits exercise both path orientations at every level.
     let signatures: Vec<Value> = [127, 128u32].into_iter().map(|leaf| {
-        serde_json::json!({ "leaf": leaf, "signature": to_hex(&sign(&sk, leaf, &message(&leaf.to_le_bytes())).as_bytes()[..]) })
+        serde_json::json!({ "leaf": leaf, "signature": to_hex(&sign(&sk, leaf, &message(&leaf.to_le_bytes()))) })
     }).collect();
     std::fs::write("tests/sampled.json", serde_json::to_string_pretty(&serde_json::json!({
-        "test_inputs": "Public test data only: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; message = leaf LE32 padded to 32 bytes; salt = first accepted counter LE32 padded to 25 bytes.",
-        "public_key": to_hex(&sk.verifying_key().0), "signatures": signatures,
+        "test_inputs": "Public test data only: the tree of seed 0x07 repeated 32 times; message = leaf LE32 padded to 32 bytes; salt = first accepted counter LE32 padded to 25 bytes.",
+        "public_key": to_hex(sk.verifying_key().as_bytes()), "signatures": signatures,
     })).unwrap() + "\n").unwrap();
 }
 
 #[test]
 fn sdk_encoding_contract() {
-    let key = VerifyingKey::from_bytes(&[7; PUBLIC_KEY_LEN]);
-    assert_eq!(
-        VerifyingKey::try_from(key.as_bytes().as_slice()).unwrap(),
-        key
-    );
-    assert_eq!(VerifyingKey::ref_from_bytes(key.as_bytes()).unwrap(), &key);
+    let key = VerifyingKey::from([7; PUBLIC_KEY_LEN]);
+    assert_eq!(VerifyingKey::try_from(&key.as_bytes()[..]), Ok(key));
     assert_eq!(
         VerifyingKey::try_from(&[0u8; 49][..]),
         Err(Error::InvalidLength)
     );
-    let signature = Signature::from_bytes(&[0; SIGNATURE_LEN]);
+    let m = [0; MESSAGE_LEN];
     assert_eq!(
-        Signature::try_from(&signature.as_bytes()[..]).unwrap(),
-        signature
-    );
-    assert_eq!(
-        key.verify(&[0; MESSAGE_LEN], &signature),
+        key.verify(&m, &[0; SIGNATURE_LEN]),
         Err(Error::InvalidSignature)
     );
-    assert_eq!(
-        Signature::try_from(&[0u8; 1040][..]),
-        Err(Error::InvalidLength)
-    );
+    assert_eq!(key.verify(&m, &[0; 1040]), Err(Error::InvalidLength));
 }
 
 /// Verify-only known answers, checked byte for byte by the Rust and
@@ -356,7 +316,7 @@ fn verify_vectors() {
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let m: [u8; MESSAGE_LEN] = hex(case["message"].as_str().unwrap()).try_into().unwrap();
-        let sig = Signature::try_from(hex(case["signature"].as_str().unwrap()).as_slice()).unwrap();
+        let sig = hex(case["signature"].as_str().unwrap());
         let expected = if case["valid"].as_bool().unwrap() {
             Ok(())
         } else {
@@ -383,21 +343,21 @@ fn regenerate_verify_vectors() {
             case(
                 &std::format!("valid at leaf {leaf}"),
                 &m,
-                sign(&tree, leaf, &m).as_bytes(),
+                &sign(&tree, leaf, &m),
                 true,
             )
         })
         .collect();
     let m = message(&0u32.to_le_bytes());
-    let leaf0 = *sign(&tree, 0, &m).as_bytes();
-    let mut wrong_leaf = leaf0;
+    let leaf0 = sign(&tree, 0, &m);
+    let mut wrong_leaf = leaf0.clone();
     wrong_leaf[..4].copy_from_slice(&1u32.to_be_bytes());
-    let mut out_of_range = leaf0;
+    let mut out_of_range = leaf0.clone();
     out_of_range[..4].copy_from_slice(&LEAVES.to_be_bytes());
-    let mut bad_sum = leaf0;
+    let mut bad_sum = leaf0.clone();
     bad_sum[4..4 + SALT_LEN].copy_from_slice(&bad_salt(tree_pk.parameter(), 0, &m));
     let m255 = message(&255u32.to_le_bytes());
-    let mut path = *sign(&tree, 255, &m255).as_bytes();
+    let mut path = sign(&tree, 255, &m255);
     *path.last_mut().unwrap() ^= 1;
     let mut other = m;
     other[0] ^= 1;
@@ -416,8 +376,8 @@ fn regenerate_verify_vectors() {
     std::fs::write(
         "tests/vectors.json",
         serde_json::to_string_pretty(&serde_json::json!({
-            "test_inputs": "Public test data only, as tests/sampled.json: chain-start byte i = (i mod 251) xor 7; P = 18 bytes of 0x57; salt = first accepted counter LE32 padded to 25 bytes. Every invalid case must fail verification.",
-            "public_key": to_hex(&tree_pk.0),
+            "test_inputs": "Public test data only, as tests/sampled.json: the tree of seed 0x07 repeated 32 times; salt = first accepted counter LE32 padded to 25 bytes. Every invalid case must fail verification.",
+            "public_key": to_hex(tree_pk.as_bytes()),
             "cases": cases,
         }))
         .unwrap()

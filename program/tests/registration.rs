@@ -18,7 +18,7 @@ fn create_sign_and_verify_leaves() {
     std::fs::create_dir(&directory).unwrap();
 
     // Secrets remain in the host key file. Only the public key and signatures go on-chain.
-    let mut signer = SigningKey::create(directory.join("tree.key")).unwrap();
+    let mut signer = SigningKey::create(directory.join("tree.key"), &[0x11; 32], 0).unwrap();
     let public_key = *signer.verifying_key().as_bytes();
     let first = ([7; 32], signer.sign(&[7; 32]).unwrap());
     let second = ([8; 32], signer.sign(&[8; 32]).unwrap());
@@ -77,7 +77,7 @@ fn create_sign_and_verify_leaves() {
     // A bitmap allows unused leaves to arrive out of order.
     let mut current = created.resulting_accounts;
     for (digest, signature) in [second, first] {
-        let data = [&[1][..], &digest, signature.as_bytes()].concat();
+        let data = [&[1][..], &digest, &signature].concat();
         let verify =
             Instruction::new_with_bytes(program, &data, vec![AccountMeta::new(key, false)]);
         for offset in [1, 33, data.len() - 1] {

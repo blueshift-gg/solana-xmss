@@ -14,7 +14,7 @@ hashes with Solana's syscalls.
 
 | Max. signatures per key | Signature | Public key | Verify CU |
 |---:|---:|---:|---:|
-| 256 | 1,437 bytes | 50 bytes | ~25,600 |
+| 256 | 1,437 bytes | 50 bytes | ~25,700 |
 
 ## Usage
 
@@ -24,12 +24,11 @@ solana-xmss = "0.2.0"
 ```
 
 ```rust
-use solana_xmss::{Error, Signature, VerifyingKey};
+use solana_xmss::{Error, VerifyingKey};
 
 /// The leaf the signature was made at.
 fn verify(key: &[u8], digest: &[u8; 32], signature: &[u8]) -> Result<u32, Error> {
-    let key = VerifyingKey::ref_from_bytes(key)?;
-    key.verify(digest, Signature::ref_from_bytes(signature)?)
+    VerifyingKey::try_from(key)?.verify(digest, signature)
 }
 ```
 
@@ -59,14 +58,16 @@ are worthless under another.
 
 ### Signing
 
-Enable the `sign` feature for the host signer:
+Enable the `sign` feature for the host signer. Every key is derived from a
+32-byte seed, so the seed alone restores it:
 
 ```rust,no_run
 # #[cfg(feature = "sign")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use solana_xmss::SigningKey;
 
-let mut signer = SigningKey::create("tree.key")?;
+let seed = [0u8; 32]; // Replace with 32 bytes from a CSPRNG, kept secret.
+let mut signer = SigningKey::create("tree.key", &seed, 0)?;
 let digest = [0u8; 32]; // Replace with your message digest.
 let signature = signer.sign(&digest)?;
 signer.verifying_key().verify(&digest, &signature)?;
@@ -80,8 +81,12 @@ Resume with `SigningKey::open("tree.key")`. Use one key file on a trusted local
 filesystem, always through the same path. Never restore an older copy or
 replace its `.lock` file. Signing attempts spend a leaf even on failure;
 a failed transaction does not restore it. Exact retries return the saved
-signature. Key files from before 0.2 hold keys for the earlier parameters and
-are refused.
+signature. To restore a key from its seed after the file is lost, pass the
+leaf after the last one the chain accepted as the last argument of `create`.
+Key files from before 0.2 are refused.
+
+One seed's tree and its `solana-winternitz` one-time key share no chain: the
+derivation names the scheme and the tree height.
 
 Signing tries about 2^20 salts so that the verifier walks only 152 chain
 steps: roughly 0.2 s natively and 2 s in TypeScript.
@@ -127,5 +132,5 @@ CU figures use SBPF v3. SBPF tests need `cargo-build-sbf 4.2.0`.
 
 Based on [DKKW25](https://eprint.iacr.org/2025/055) and
 [hash-sig](https://github.com/b-wagn/hash-sig/tree/e66a48565d73c4d83d54e1b28fe249ab8c0d8542),
-using Keccak-256, sampled chain starts and 256 leaves. Not compatible with
+using Keccak-256, chain starts derived from a seed and 256 leaves. Not compatible with
 RFC 8391 XMSS. Unaudited.
