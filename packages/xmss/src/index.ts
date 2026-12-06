@@ -3,5 +3,4 @@
  * `@blueshift-gg/solana-xmss/signer`. */
 export { CryptoError, type ErrorCode } from '@blueshift-gg/solana-winternitz';
 export { MESSAGE_LEN, PARAMETER_LEN } from '@blueshift-gg/solana-winternitz';
-export { VerifyingKey, PUBLIC_KEY_LEN } from './verifying-key.js';
-export { Signature, HEIGHT, LEAVES, SIGNATURE_LEN } from './signature.js';
+export { VerifyingKey, PUBLIC_KEY_LEN, HEIGHT, LEAVES, SIGNATURE_LEN } from './verifying-key.js';

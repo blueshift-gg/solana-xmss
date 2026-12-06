@@ -1,6 +1,6 @@
 {
   "name": "@blueshift-gg/solana-xmss",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Post-quantum hash-based signatures for Solana: a 256-leaf DKKW25 generalized XMSS tree over Keccak-256, byte-for-byte the solana-xmss crate.",
   "license": "MIT",
   "repository": "https://github.com/blueshift-gg/solana-xmss",
@@ -27,6 +27,6 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@blueshift-gg/solana-winternitz": "^0.3.0"
+    "@blueshift-gg/solana-winternitz": "^0.4.0"
   }
 }

@@ -4,7 +4,7 @@ use solana_account_info::AccountInfo;
 use solana_program_entrypoint::entrypoint;
 use solana_program_error::{ProgramError, ProgramResult};
 use solana_pubkey::Pubkey;
-use solana_xmss::{MESSAGE_LEN, PUBLIC_KEY_LEN, Signature, VerifyingKey};
+use solana_xmss::{Error, MESSAGE_LEN, PUBLIC_KEY_LEN, VerifyingKey};
 
 entrypoint!(process_instruction);
 
@@ -30,13 +30,12 @@ fn process_instruction(id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
     }
 }
 
-// [0][public key: 41]. Allocate with the System Program first.
+// [0][public key: 50]. Allocate with the System Program first.
 fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     if !account.is_signer {
         return Err(ProgramError::MissingRequiredSignature);
     }
-    let key =
-        VerifyingKey::ref_from_bytes(data).map_err(|_| ProgramError::InvalidInstructionData)?;
+    let key = VerifyingKey::try_from(data).map_err(|_| ProgramError::InvalidInstructionData)?;
     let mut bytes = account.try_borrow_mut_data()?;
     if bytes[0] != 0 {
         return Err(ProgramError::AccountAlreadyInitialized);
@@ -47,25 +46,24 @@ fn create(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     Ok(())
 }
 
-// [1][digest: 32][signature: 1037]. Each leaf verifies once, in any order.
+// [1][digest: 32][signature: 1437]. Each leaf verifies once, in any order.
 fn verify(account: &AccountInfo, data: &[u8]) -> ProgramResult {
     let (digest, signature) = data
         .split_first_chunk::<MESSAGE_LEN>()
         .ok_or(ProgramError::InvalidInstructionData)?;
-    let signature =
-        Signature::ref_from_bytes(signature).map_err(|_| ProgramError::InvalidInstructionData)?;
     let mut bytes = account.try_borrow_mut_data()?;
     match bytes[0] {
         0 => return Err(ProgramError::UninitializedAccount),
         1 => {}
         _ => return Err(ProgramError::InvalidAccountData),
     }
-    VerifyingKey::ref_from_bytes(&bytes[1..KEY_END])
+    let leaf = VerifyingKey::try_from(&bytes[1..KEY_END])
         .map_err(|_| ProgramError::InvalidAccountData)?
         .verify(digest, signature)
-        .map_err(|_| ProgramError::Custom(1))?;
-    // Verification checks the leaf bound before it is used to index the bitmap.
-    let leaf = signature.leaf() as usize;
+        .map_err(|error| match error {
+            Error::InvalidLength => ProgramError::InvalidInstructionData,
+            Error::InvalidSignature => ProgramError::Custom(1),
+        })? as usize;
     let used = &mut bytes[KEY_END + leaf / 8];
     let mask = 1 << (leaf % 8);
     if *used & mask != 0 {

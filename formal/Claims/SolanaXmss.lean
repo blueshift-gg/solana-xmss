@@ -1,0 +1,128 @@
+import Spec.Extracted.SolanaXmss.Funs
+import Spec.Xmss
+import Spec.TreeBridge
+
+/-! Claims for `solana-xmss`. Trusted: every theorem ends in `:= sorry`.
+
+The code is generic over a `Hash` and an `Encoding`, and so are claims 1–2: they hold for
+every hash implementation that computes some function `H` (`Spec.Bridge.Models`) and every
+encoding implementation that is some spec encoding `E` (`Spec.Bridge.EncodingModels`).
+Claim 3 says the crate's `TargetSum<T>` is its spec encoding, claim 3b states claim 1
+for the default `VerifyingKey`, and claim 4 is about the spec alone. -/
+
+namespace SolanaXmss
+
+open Aeneas.Std Spec.Bridge Spec.Winternitz Spec.Xmss solana_xmss solana_xmss.solana_winternitz
+
+/-- **Claim 1, the verifier.** For every key, digest and signature byte slice, `verify`
+returns — it never panics — `InvalidLength` exactly when the slice is not the tree
+signature length (`ep ‖ ρ ‖ σ_OTS ‖ path`, `4 + saltLen + 32 · chains + 32 · height`
+bytes); otherwise `Ok(leaf)` exactly when Construction 3's Ver (`Spec.Xmss.verify`)
+accepts at that leaf index, over the same hash and encoding, and `InvalidSignature` when
+it refuses. -/
+theorem verify_correct {S Self Cw : Type} (h : hash.Hash S)
+    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : encoding.Encoding Self Cw)
+    (E : Encoding) (hE : EncodingModels inst E) (pk : generic.VerifyingKey S Self)
+    (m : Array U8 32#usize) (s : Slice U8) :
+    ∃ r, generic.VerifyingKey.verify h inst pk m s = Result.ok r ∧
+      Answers (s.val.length = 4 + E.saltLen + 32 * E.chains + 32 * height)
+        (Spec.Xmss.verify H E (octets pk.1) (octets m) (bytes s.val)) r := sorry
+
+theorem verify_correct.witness :
+    ∃ (S Self Cw : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
+      (inst : encoding.Encoding Self Cw) (E : Encoding)
+      (_pk : generic.VerifyingKey S Self) (_m : Array U8 32#usize) (_s : Slice U8),
+      Models h H ∧ EncodingModels inst E := sorry
+
+/-- **Claim 2, the leaf index.** Every leaf `verify` accepts is below 256, so it is a
+valid position in a caller's 256-entry replay record: for every hash and encoding
+implementation and every signature slice, with no assumption about any of them. -/
+theorem leaf_index {S Self Cw : Type} (h : hash.Hash S)
+    (inst : encoding.Encoding Self Cw) (pk : generic.VerifyingKey S Self)
+    (m : Array U8 32#usize) (s : Slice U8) (leaf : U32)
+    (hok : generic.VerifyingKey.verify h inst pk m s = Result.ok (.Ok leaf)) :
+    leaf.val < 256 := sorry
+
+theorem leaf_index.witness :
+    ∃ (S Self Cw : Type) (h : hash.Hash S)
+      (inst : encoding.Encoding Self Cw) (pk : generic.VerifyingKey S Self)
+      (m : Array U8 32#usize) (s : Slice U8) (leaf : U32),
+      generic.VerifyingKey.verify h inst pk m s = Result.ok (.Ok leaf) := sorry
+
+/-- **Claim 2b, completeness.** A signature made honestly at any leaf is accepted at that
+leaf: the key's root is Gen's over the leaves' one-time public keys, and the signature is
+the leaf index, a salt of the encoding's length that it accepts, Sign's chain elements, and
+the leaf's authentication path. -/
+theorem complete {S Self Cw : Type} (h : hash.Hash S)
+    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : encoding.Encoding Self Cw)
+    (E : Encoding) (hE : EncodingModels inst E) (hcw : Codewords E)
+    (pk : generic.VerifyingKey S Self) (m : Array U8 32#usize) (s : Slice U8)
+    (starts : Nat → List (List UInt8))
+    (hstarts : ∀ i, (starts i).length = E.chains ∧ ∀ x ∈ starts i, x.length = 32)
+    (leaf : Nat) (hleaf : leaf < 2 ^ height) (salt σ : List UInt8)
+    (hsalt : salt.length = E.saltLen)
+    (hpk : (octets pk.1).take 32 = root H ((octets pk.1).drop 32)
+      ((List.range (2 ^ height)).map fun i => publicLeaf H E ((octets pk.1).drop 32) i (starts i)))
+    (hsign : sign H E ((octets pk.1).drop 32) leaf (starts leaf) salt (octets m) = some σ)
+    (hsig : bytes s.val = be32 leaf ++ salt ++ σ ++ authPath H ((octets pk.1).drop 32)
+      ((List.range (2 ^ height)).map fun i => publicLeaf H E ((octets pk.1).drop 32) i (starts i))
+      leaf) :
+    ∃ l, generic.VerifyingKey.verify h inst pk m s = Result.ok (.Ok l) ∧ l.val = leaf := sorry
+
+theorem complete.witness :
+    ∃ (S Self Cw : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
+      (inst : encoding.Encoding Self Cw) (E : Encoding)
+      (pk : generic.VerifyingKey S Self) (m : Array U8 32#usize) (s : Slice U8)
+      (starts : Nat → List (List UInt8)) (leaf : Nat) (salt σ : List UInt8),
+      Models h H ∧ EncodingModels inst E ∧ Codewords E ∧
+      (∀ i, (starts i).length = E.chains ∧ ∀ x ∈ starts i, x.length = 32) ∧
+      leaf < 2 ^ height ∧ salt.length = E.saltLen ∧
+      (octets pk.1).take 32 = root H ((octets pk.1).drop 32)
+        ((List.range (2 ^ height)).map fun i => publicLeaf H E ((octets pk.1).drop 32) i (starts i)) ∧
+      sign H E ((octets pk.1).drop 32) leaf (starts leaf) salt (octets m) = some σ ∧
+      bytes s.val = be32 leaf ++ salt ++ σ ++ authPath H ((octets pk.1).drop 32)
+        ((List.range (2 ^ height)).map fun i => publicLeaf H E ((octets pk.1).drop 32) i (starts i))
+        leaf := sorry
+
+/-- **Claim 3, the crate's encoding.** As extracted with the tree, `TargetSum<T>` is
+Construction 6 at `T`, for every `T` the Rust compiles. (`Checksum<4>` and `Checksum<8>`
+are not reached from this crate, so they are not in its extraction; solana-winternitz's
+claim 4 proves them over the same source.) -/
+theorem encodings_correct (T : U16) (hT : T.val ≤ 540) :
+    EncodingModels (TargetSum T) (targetSum T.val) :=
+  sorry
+
+theorem encodings_correct.witness : ∃ T : U16, T.val ≤ 540 := sorry
+
+/-- **Claim 3b, the default scheme.** Claims 1 and 3 together, for what the crate's
+`VerifyingKey` names (`generic::VerifyingKey<Keccak256, TargetSum<388>>`, 1,437-byte
+signatures), over whatever function its hash computes. -/
+theorem default_verify_correct {S : Type} (h : hash.Hash S) (H : List UInt8 → List UInt8)
+    (hH : Models h H) (pk : generic.VerifyingKey S (encoding.TargetSum 388#u16))
+    (m : Array U8 32#usize) (s : Slice U8) :
+    ∃ r, generic.VerifyingKey.verify h (TargetSum 388#u16) pk m s = Result.ok r ∧
+      Answers (s.val.length = 1437)
+        (Spec.Xmss.verify H (targetSum 388) (octets pk.1) (octets m) (bytes s.val)) r :=
+  sorry
+
+theorem default_verify_correct.witness :
+    ∃ (S : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
+      (_pk : generic.VerifyingKey S (encoding.TargetSum 388#u16)) (_m : Array U8 32#usize)
+      (_s : Slice U8), Models h H := sorry
+
+/-- **Claim 4, honest paths.** About the spec alone, over any hash with 32-byte outputs:
+in a tree of `2 ^ height` leaves built by `layer`, the `authPath` of any leaf climbs from
+that leaf to `root`. -/
+theorem path_complete (H : List UInt8 → List UInt8) (hH : ∀ x, (H x).length = 32)
+    (p : List UInt8) (leaves : List (List UInt8)) (leaf : Nat)
+    (hleaves : leaves.length = 2 ^ height ∧ ∀ l ∈ leaves, l.length = 32)
+    (hleaf : leaf < 2 ^ height) :
+    climb H p leaf (authPath H p leaves leaf) height (leaves.getD leaf []) = root H p leaves :=
+  sorry
+
+theorem path_complete.witness :
+    ∃ (H : List UInt8 → List UInt8) (_p : List UInt8) (leaves : List (List UInt8)) (leaf : Nat),
+      (∀ x, (H x).length = 32) ∧
+        (leaves.length = 2 ^ height ∧ ∀ l ∈ leaves, l.length = 32) ∧ leaf < 2 ^ height := sorry
+
+end SolanaXmss
