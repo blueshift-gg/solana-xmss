@@ -42,14 +42,15 @@ structure solana_winternitz.hash.Hash (Self : Type _) where
 structure solana_winternitz.encoding.sealed.Sealed (Self : Type _) where
 
 /-- Trait declaration: [solana_winternitz::encoding::Encoding]
-    Source: 'solana-winternitz/src/encoding.rs', lines 21:0-21:34
+    Source: 'solana-winternitz/src/encoding.rs', lines 20:0-20:34
     Name pattern: [solana_winternitz::encoding::Encoding]
     Visibility: public -/
 @[rust_trait "solana_winternitz::encoding::Encoding"
-  (parentClauses := ["sealedSealedInst", "coreconvertAsRefSelf_CodewordSliceU8Inst", "coremarkerCopyInst", "coreconvertAsRefSelf_SignatureSliceU8Inst", "coreconvertAsMutSelf_SignatureSliceU8Inst", "coreconvertTryFromSelf_SignatureSharedSliceU8Self_Clause5_ErrorInst"])
-  (consts := ["CHAINS", "TOP", "SALT_LEN", "ELEMENTS_LEN", "SIGNATURE_LEN"])]
+  (parentClauses := ["sealedSealedInst", "coreconvertAsRefSelf_CodewordSliceU8Inst"])
+  (consts := ["DOMAIN", "CHAINS", "TOP", "SALT_LEN", "ELEMENTS_LEN", "SIGNATURE_LEN"])]
 structure solana_winternitz.encoding.Encoding (Self : Type _) (Self_Codeword :
-  Type _) (Self_Signature : Type _) (Self_Clause5_Error : Type _) where
+  Type _) where
+  DOMAIN : Result (Array Std.U8 3#usize)
   CHAINS : Result Std.Usize
   TOP : Result Std.U8
   SALT_LEN : Result Std.Usize
@@ -58,13 +59,6 @@ structure solana_winternitz.encoding.Encoding (Self : Type _) (Self_Codeword :
   sealedSealedInst : solana_winternitz.encoding.sealed.Sealed Self
   coreconvertAsRefSelf_CodewordSliceU8Inst : core.convert.AsRef Self_Codeword
     (Slice Std.U8)
-  coremarkerCopyInst : core.marker.Copy Self_Signature
-  coreconvertAsRefSelf_SignatureSliceU8Inst : core.convert.AsRef Self_Signature
-    (Slice Std.U8)
-  coreconvertAsMutSelf_SignatureSliceU8Inst : core.convert.AsMut Self_Signature
-    (Slice Std.U8)
-  coreconvertTryFromSelf_SignatureSharedSliceU8Self_Clause5_ErrorInst :
-    core.convert.TryFrom Self_Signature (Slice Std.U8) Self_Clause5_Error
   encode : forall {H : Type} (hashHashInst : solana_winternitz.hash.Hash H),
     Array Std.U8 18#usize → Std.U32 → Slice Std.U8 → Array Std.U8
     32#usize → Result (Option Self_Codeword)
@@ -76,24 +70,8 @@ structure solana_winternitz.encoding.Encoding (Self : Type _) (Self_Codeword :
 @[reducible, rust_type "solana_winternitz::encoding::TargetSum"]
 def solana_winternitz.encoding.TargetSum (T : Std.U16) := Unit
 
-/-- [solana_winternitz::generic::Signature]
-    Source: 'solana-winternitz/src/lib.rs', lines 200:4-200:40
-    Name pattern: [solana_winternitz::generic::Signature]
-    Visibility: public -/
-@[reducible, rust_type "solana_winternitz::generic::Signature"]
-def solana_winternitz.generic.Signature (N : Std.Usize) := Array Std.U8 N
-
-/-- [solana_winternitz::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_winternitz::generic::Signature<N>}::try_from::{closure}]
-    Source: 'solana-winternitz/src/lib.rs', lines 128:61-128:64; this code is generated from a macro invocation at: 'solana-winternitz/src/lib.rs', lines 202:4-202:50
-    Name pattern: [solana_winternitz::generic::{core::convert::TryFrom<solana_winternitz::generic::Signature<@N>, &'0 [u8], solana_winternitz::Error>}::try_from::closure] -/
-@[reducible, rust_type
-  "solana_winternitz::generic::{core::convert::TryFrom<solana_winternitz::generic::Signature<@N>, &'0 [u8], solana_winternitz::Error>}::try_from::closure"]
-def solana_winternitz.generic.TryFromSignatureShared0SliceU8Error.try_from.closure
-  (N : Std.Usize) :=
-Unit
-
 /-- [solana_winternitz::Error]
-    Source: 'solana-winternitz/src/lib.rs', lines 49:0-49:14
+    Source: 'solana-winternitz/src/lib.rs', lines 46:0-46:14
     Name pattern: [solana_winternitz::Error]
     Visibility: public -/
 @[discriminant isize, rust_type "solana_winternitz::Error"]
@@ -101,45 +79,21 @@ inductive solana_winternitz.Error where
 | InvalidSignature : solana_winternitz.Error
 | InvalidLength : solana_winternitz.Error
 
-/-- [solana_winternitz::encoding::Checksum]
-    Source: 'solana-winternitz/src/encoding.rs', lines 104:0-104:32
-    Name pattern: [solana_winternitz::encoding::Checksum]
-    Visibility: public -/
-@[reducible, rust_type "solana_winternitz::encoding::Checksum"]
-def solana_winternitz.encoding.Checksum (W : Std.U8) := Unit
-
 /-- [solana_winternitz::primitives::Chain]
-    Source: 'solana-winternitz/src/primitives.rs', lines 81:0-81:26
+    Source: 'solana-winternitz/src/primitives.rs', lines 84:0-84:26
     Name pattern: [solana_winternitz::primitives::Chain] -/
 @[rust_type "solana_winternitz::primitives::Chain"]
 def solana_winternitz.primitives.Chain (H : Type _) :=
   Array Std.U8 57#usize × core.marker.PhantomData H
 
-/-- Trait declaration: [solana_xmss::TreeEncoding]
-    Source: 'src/lib.rs', lines 44:0-47:1
-    Visibility: public -/
-structure TreeEncoding (Self : Type _) (Self_TreeSignature : Type _)
-  (Self_Clause0_Codeword : Type _) (Self_Clause0_Signature : Type _)
-  (Self_Clause0_Clause5_Error : Type _) (Self_Clause4_Error : Type _) where
-  solana_winternitzencodingEncodingInst : solana_winternitz.encoding.Encoding
-    Self Self_Clause0_Codeword Self_Clause0_Signature
-    Self_Clause0_Clause5_Error
-  coremarkerCopyInst : core.marker.Copy Self_TreeSignature
-  coreconvertAsRefSelf_TreeSignatureSliceU8Inst : core.convert.AsRef
-    Self_TreeSignature (Slice Std.U8)
-  coreconvertAsMutSelf_TreeSignatureSliceU8Inst : core.convert.AsMut
-    Self_TreeSignature (Slice Std.U8)
-  coreconvertTryFromSelf_TreeSignatureSharedSliceU8Self_Clause4_ErrorInst :
-    core.convert.TryFrom Self_TreeSignature (Slice Std.U8) Self_Clause4_Error
-
 /-- [solana_xmss::generic::VerifyingKey]
-    Source: 'src/lib.rs', lines 83:4-83:88
+    Source: 'src/lib.rs', lines 58:4-58:77
     Visibility: public -/
 def generic.VerifyingKey (H : Type _) (E : Type _) :=
   Array Std.U8 50#usize × core.marker.PhantomData (H × E)
 
 /-- [solana_xmss::generic::{impl core::convert::TryFrom<&'_0 [u8], solana_winternitz::Error> for solana_xmss::generic::VerifyingKey<H, E>}::try_from::{closure}]
-    Source: 'src/lib.rs', lines 112:41-112:65 -/
+    Source: 'src/lib.rs', lines 79:41-79:65 -/
 @[reducible]
 def generic.TryFromVerifyingKeyShared0SliceU8Error.try_from.closure (H :
   Type _) (E : Type _) :=

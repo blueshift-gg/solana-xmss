@@ -12,17 +12,25 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd); dest=${1:-$root/formal}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
+# Left out of both `generic` modules: `VerifyingKey`'s derived impls, which need
+# `PhantomData` and formatter models Aeneas's library lacks.
 (cd "$root" && "$AENEAS/charon/bin/charon" cargo --preset=aeneas \
   --include 'solana_winternitz' \
   --opaque 'solana_winternitz::hash' --opaque 'solana_winternitz::syscalls' \
-  --exclude 'solana_xmss::generic::_::ref_from_bytes' \
-  --exclude 'solana_winternitz::generic::_::ref_from_bytes' \
+  --exclude 'solana_xmss::generic::{impl core::clone::Clone for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::clone::Clone for _}' \
+  --exclude 'solana_xmss::generic::{impl core::marker::Copy for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::marker::Copy for _}' \
+  --exclude 'solana_xmss::generic::{impl core::marker::StructuralPartialEq for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::marker::StructuralPartialEq for _}' \
+  --exclude 'solana_xmss::generic::{impl core::cmp::PartialEq<_> for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::cmp::PartialEq<_> for _}' \
+  --exclude 'solana_xmss::generic::{impl core::cmp::Eq for _}' \
+  --exclude 'solana_winternitz::generic::{impl core::cmp::Eq for _}' \
   --exclude 'solana_xmss::generic::{impl core::fmt::Debug for _}' \
   --exclude 'solana_winternitz::generic::{impl core::fmt::Debug for _}' \
   --exclude 'solana_xmss::generic::{impl core::hash::Hash for _}' \
   --exclude 'solana_winternitz::generic::{impl core::hash::Hash for _}' \
-  --exclude 'solana_xmss::generic::{impl core::convert::From<_> for _}' \
-  --exclude 'solana_winternitz::generic::{impl core::convert::From<_> for _}' \
   --dest-file "$tmp/solana_xmss.llbc" >/dev/null)
 "$AENEAS/bin/aeneas" -backend lean -split-files -use-lean-modules false -all-computable \
   -dest "$dest" -subdir Spec/Extracted/SolanaXmss "$tmp/solana_xmss.llbc" >/dev/null

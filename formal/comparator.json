@@ -9,6 +9,7 @@
     "SolanaXmss.complete",
     "SolanaXmss.complete.witness",
     "SolanaXmss.encodings_correct",
+    "SolanaXmss.encodings_correct.witness",
     "SolanaXmss.default_verify_correct",
     "SolanaXmss.default_verify_correct.witness",
     "SolanaXmss.path_complete",

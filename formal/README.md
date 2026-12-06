@@ -6,15 +6,18 @@ Lean 4 proofs for the `solana-xmss` verifier. The claims are the theorems in
 
 ## What is claimed
 
-The verifier is generic over a `Hash` and a `TreeEncoding`, and so are the claims: for
-every hash implementation that computes some function `H` (`Spec.Bridge.Models`) and every
-tree encoding that is some spec encoding `E` (`Spec.Bridge.TreeEncodingModels`), `verify`
-never panics and returns `Ok(leaf)` exactly when DKKW25's Ver accepts at that leaf (claim
-1), and an honest signature at any leaf is accepted at it (claim 2b). Every accepted leaf
+The verifier is generic over a `Hash` and an `Encoding`, and so are the claims: for every
+hash implementation that computes some function `H` (`Spec.Bridge.Models`) and every
+encoding that is some spec encoding `E` (`Spec.Bridge.EncodingModels`), `verify` never
+panics on any byte slice, returns `InvalidLength` exactly when the slice is not the
+signature length, and otherwise returns `Ok(leaf)` exactly when DKKW25's Ver accepts at
+that leaf (claim 1; `Spec.TreeBridge.Answers`), and an honest signature at any leaf, from
+any chain starts, is accepted at it (claim 2b). Every accepted leaf
 is below 256 with no assumption at all about the hash or the encoding (claim 2), which is
 what the example program's replay bitmap indexes by. Claim 3 says the crate's
-`TargetSum<T>`, `Checksum<4>` and `Checksum<8>` tree encodings are their spec encodings
-(`Encoding` is sealed, so these are all of them), claim 3b states claim 1 for the default
+`TargetSum<T>` is its spec encoding for every `T` that compiles; `Checksum<4>` and
+`Checksum<8>` are not reached from this crate, so they are not in its extraction, and
+solana-winternitz's claim 4 proves them. Claim 3b states claim 1 for the default
 `VerifyingKey`, and claim 4 is honest authentication paths in the spec.
 
 ## Layout
@@ -26,7 +29,7 @@ what the example program's replay bitmap indexes by. Claim 3 says the crate's
 | `Spec/Vectors.lean`, `Spec/Vectors/Xmss.lean` | Test data from `tests/vectors.json`; the spec run on it | generated; by hand |
 | `Spec/Vectors/Keccak.lean` | Keccak-256 on OpenSSL vectors, checked by the kernel | **copied from solana-winternitz, never edit** |
 | `Spec/Extracted/SolanaXmss/{Types,Funs}.lean` | The shipped Rust, with the solana-winternitz code it calls, as Lean | **Aeneas, never edit** |
-| `Spec/TreeBridge.lean` | `TreeEncodingModels`: a Rust tree encoding is a spec encoding | by hand, trusted |
+| `Spec/TreeBridge.lean` | `Answers`: `verify`'s result answers as the spec | by hand, trusted |
 | `Spec/Extracted/SolanaXmss/{Types,Funs}External.lean` | Models of what Aeneas leaves external | **copied from solana-winternitz, never edit** |
 | `Spec/ExtractedVectors.lean` | The extracted Rust run on the crate's vectors, under a Keccak `Hash` instance | by hand |
 | `Claims/` | Every claim, ending `:= sorry` | by hand, trusted |
@@ -70,13 +73,12 @@ cd formal && lake exe cache get && lake build
 | Component | Lines | Why trusted |
 |---|---|---|
 | `Spec/Xmss.lean` | 66 | DKKW25 Construction 3 transcription; pinned by the crate's eleven vectors and an independent Python/OpenSSL verifier |
-| `Spec/TreeBridge.lean` | 39 | what "a Rust tree encoding is `E`" and "`verify` answers as the spec" mean |
-| `Spec/Keccak.lean`, `Spec/Winternitz.lean`, `Spec/Bridge.lean` | 115, 150, 92 | copies of solana-winternitz's; see its `formal/README.md` |
-| `Claims/SolanaXmss.lean` | 125 | the claims |
+| `Spec/TreeBridge.lean` | 21 | what "`verify` answers as the spec" means, length check included |
+| `Spec/Keccak.lean`, `Spec/Winternitz.lean`, `Spec/Bridge.lean` | 115, 150, 86 | copies of solana-winternitz's; see its `formal/README.md` |
+| `Claims/SolanaXmss.lean` | 128 | the claims |
 | `Spec/Extracted/SolanaXmss/{Funs,Types}External.lean` | 46, 12 | copies of solana-winternitz's models of four `core` functions and the opaque `Keccak256` type |
-| `formal/extract.sh`, `formal/vectors.py` | 53, 38 | make the copies (`sed` rewrites of imports, namespaces and source paths) and the vector data |
+| `formal/extract.sh`, `formal/vectors.py` | 61, 38 | make the copies (`sed` rewrites of imports, namespaces and source paths) and the vector data |
 | solana-winternitz `src/hash.rs`, `src/syscalls.rs` | — | outside the claims: they hold for any `Hash`. That `Keccak256` computes Keccak-256 (a syscall on chain) is trusted |
-| `VerifyingKey::ref_from_bytes` (`src/lib.rs`) | 6 | `unsafe` cast to the `repr(transparent)` key, excluded from extraction, no Miri or Kani harness; the example program reaches `verify` through it |
 | Aeneas's Lean models of `core` (`from_be_bytes`, slice-to-array `try_from`, `Range::next`, indexing, shifts) | — | part of the Aeneas library at the pinned commit |
 | Lean compiler and interpreter | — | run the `#guard` vector checks |
 | Charon, Aeneas (pins above) | — | translate Rust to Lean; the extracted code is run on the crate's vectors |
@@ -88,13 +90,14 @@ cd formal && lake exe cache get && lake build
 - Unforgeability. It rests on the hash (DKKW25, Theorems 1 and 2) and is a pen-and-paper
   argument; the solana-winternitz claims `codewords`, `incomparable` and
   `hash_inputs_distinct` are the mechanised parts of it.
-- Signing, key files, the TypeScript package.
+- Signing, key generation and derivation from the seed, key files, the TypeScript package.
 - Constant time: the verifier holds no secrets.
 - Compute-unit cost.
 - **Replay.** Nothing here says a leaf is used once; that is the caller's state.
 - **The shipped signer** is not extracted: claim 2b's Gen and Sign are the spec's, pinned
   to the Rust signer by the vectors.
-- **From transaction bytes to `verify`.** The byte wrappers have no claim.
+- **From transaction bytes to `verify`.** `VerifyingKey`'s `From`, `TryFrom` and `as_bytes`
+  are extracted with no claim; its derived impls are excluded from extraction.
 - **Which function a hash computes.** Every claim holds for any `Hash` computing some `H`
   with 32-byte outputs; that `Keccak256` is Keccak-256 is trusted, and only the vectors run
   Keccak. The `Checksum` and `Sha256` trees have no vectors.

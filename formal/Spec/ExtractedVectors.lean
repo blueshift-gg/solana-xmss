@@ -1,7 +1,6 @@
 import Spec.Extracted.SolanaXmss.Funs
 import Spec.Keccak
 import Spec.Bridge
-import Spec.TreeBridge
 import Spec.Vectors
 
 /-!
@@ -23,14 +22,18 @@ def arr (N : Usize) (l : List UInt8) : Array Std.U8 N :=
 /-- Keccak-256 as a Rust `Hash` implementation (test data only). -/
 def keccak : hash.Hash Unit := ⟨fun data => .ok (arr 32#usize (Spec.Keccak.keccak256 (concat data)))⟩
 
-/-- The accepted leaf, `none` on `InvalidSignature`, `some 999` on anything else. -/
-def run (m s : List UInt8) : Option Nat :=
-  match (generic.VerifyingKey.verify keccak (TreeTargetSum 388#u16)
+/-- The accepted leaf, `none` on `InvalidSignature`, `some 998` on `InvalidLength`,
+`some 999` on anything else; the signature is `N` bytes. -/
+def runN (N : Usize) (m s : List UInt8) : Option Nat :=
+  match (generic.VerifyingKey.verify keccak (TargetSum 388#u16)
       ((arr 50#usize publicKey, ()) : generic.VerifyingKey Unit (encoding.TargetSum 388#u16))
-      (arr 32#usize m) (arr 1437#usize s)).match with
+      (arr 32#usize m) (arr N s).to_slice).match with
   | .ok (.Ok l) => some l.val
   | .ok (.Err .InvalidSignature) => none
+  | .ok (.Err .InvalidLength) => some 998
   | _ => some 999
+
+def run := runN 1437#usize
 
 #guard run leaf0Message leaf0Signature == some 0
 #guard run leaf1Message leaf1Signature == some 1
@@ -43,5 +46,8 @@ def run (m s : List UInt8) : Option Nat :=
 #guard run missedSumMessage missedSumSignature == none
 #guard run flippedPathMessage flippedPathSignature == none
 #guard run otherMessageMessage otherMessageSignature == none
+-- A valid signature one byte short or long is refused for its length.
+#guard runN 1436#usize leaf0Message (leaf0Signature.take 1436) == some 998
+#guard runN 1438#usize leaf0Message (leaf0Signature ++ [0]) == some 998
 
 end Spec.ExtractedVectors

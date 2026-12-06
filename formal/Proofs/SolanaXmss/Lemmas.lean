@@ -101,15 +101,15 @@ theorem leaves_spec : LEAVES ⦃ x => x.val = 256 ⦄ := by
   unfold LEAVES HEIGHT
   step*
 
-theorem parameter_spec {S Self TS Cw Sig Err Err' : Type} (h : hash.Hash S)
-    (inst : TreeEncoding Self TS Cw Sig Err Err') (pk : generic.VerifyingKey S Self) :
+theorem parameter_spec {S Self Cw : Type} (h : hash.Hash S)
+    (inst : encoding.Encoding Self Cw) (pk : generic.VerifyingKey S Self) :
     generic.VerifyingKey.parameter h inst pk ⦃ p => p.val = pk.1.val.drop 32 ⦄ := by
   unfold generic.VerifyingKey.parameter
   obtain ⟨a, _⟩ := pk
   simp only [SolanaWinternitz.element_len_eq]
   step*
 
-theorem signature_len_spec {Self Cw Sig Err : Type} (inst : encoding.Encoding Self Cw Sig Err)
+theorem signature_len_spec {Self Cw : Type} (inst : encoding.Encoding Self Cw)
     (n : Usize) (hn : inst.SIGNATURE_LEN = ok n) (hb : n.val + 4 + 256 ≤ Usize.max) :
     signature_len inst ⦃ i => i.val = 4 + n.val + 256 ⦄ := by
   unfold signature_len
@@ -118,29 +118,24 @@ theorem signature_len_spec {Self Cw Sig Err : Type} (inst : encoding.Encoding Se
   step*
 
 open SolanaWinternitz in
-theorem verify_spec {S Self TS Cw Sig Err Err' : Type} (h : hash.Hash S)
-    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : TreeEncoding Self TS Cw Sig Err Err')
-    (E : Encoding) (hE : TreeEncodingModels inst E) (pk : generic.VerifyingKey S Self)
-    (m : Array U8 32#usize) (sig : TS) (s : Slice U8)
-    (hs : inst.coreconvertAsRefSelf_TreeSignatureSliceU8Inst.as_ref sig = Result.ok s) :
-    generic.VerifyingKey.verify h inst pk m sig ⦃ r =>
-      match r with
-      | .Ok leaf => Spec.Xmss.verify H E (octets pk.1) (octets m) (bytes s.val) = some leaf.val
-      | .Err e => e = Error.InvalidSignature ∧
-          Spec.Xmss.verify H E (octets pk.1) (octets m) (bytes s.val) = none ⦄ := by
-  obtain ⟨s', back, has, ham, hlen⟩ := hE.signature sig
-  rw [hs] at has; obtain rfl : s = s' := by simpa using has
-  obtain ⟨n, hn, hnv⟩ := hE.encoding.signatureLen
-  obtain ⟨sl, hsl, hslv⟩ := hE.encoding.saltLen
-  have hlen' := s.property
-  have SL := signature_len_spec _ n hn (by simp [Spec.Xmss.height] at hlen; omega)
-  have SN : inst.solana_winternitzencodingEncodingInst.SIGNATURE_LEN ⦃ y => y = n ⦄ := by
+theorem verify_spec {S Self Cw : Type} (h : hash.Hash S)
+    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : encoding.Encoding Self Cw)
+    (E : Encoding) (hE : EncodingModels inst E) (pk : generic.VerifyingKey S Self)
+    (m : Array U8 32#usize) (s : Slice U8) :
+    generic.VerifyingKey.verify h inst pk m s ⦃ r =>
+      Answers (s.val.length = 4 + E.saltLen + 32 * E.chains + 32 * Spec.Xmss.height)
+        (Spec.Xmss.verify H E (octets pk.1) (octets m) (bytes s.val)) r ⦄ := by
+  obtain ⟨n, hn, hnv⟩ := hE.signatureLen
+  obtain ⟨sl, hsl, hslv⟩ := hE.saltLen
+  have SL := signature_len_spec _ n hn (by
+    have := hE.saltLenLe; have := hE.chainsLe; scalar_tac)
+  have SN : inst.SIGNATURE_LEN ⦃ y => y = n ⦄ := by
     rw [hn]; exact (WP.spec_ok _).2 rfl
-  have SS : inst.solana_winternitzencodingEncodingInst.SALT_LEN ⦃ y => y = sl ⦄ := by
+  have SS : inst.SALT_LEN ⦃ y => y = sl ⦄ := by
     rw [hsl]; exact (WP.spec_ok _).2 rfl
   have LV := leaves_spec
   have PS := parameter_spec h inst pk
-  have LS := leaf_spec hH hE.encoding hE.encoding.chainsLe
+  have LS := leaf_spec hH hE hE.chainsLe
   have VL := verify_loop_spec hH
   have FB (a : Array U8 4#usize) : lift (core.num.U32.from_be_bytes a) ⦃ y =>
       y.val = Spec.Xmss.beNat (bytes a.val) ⦄ := by
@@ -150,9 +145,24 @@ theorem verify_spec {S Self TS Cw Sig Err Err' : Type} (h : hash.Hash S)
         ∃ a, r = .Ok a ∧ a.val = s.val ⦄ := by
     have hl : s.length = 4#usize := by simp [Slice.length, hs]
     simp [core.array.TryFromArrayCopySlice.try_from, hl]
-  have hl8 : s.val.length = 4 + n.val + 256 := by simp [Spec.Xmss.height] at hlen; omega
   unfold generic.VerifyingKey.verify
-  rw [hs, ham]
+  by_cases hlen : s.val.length = 4 + E.saltLen + 32 * E.chains + 32 * Spec.Xmss.height
+  swap
+  · step as ⟨i1, hi1⟩
+    have hne : (Slice.len s != i1) = true := by
+      simp only [bne_iff_ne, ne_eq]; intro he; apply hlen
+      have := congrArg UScalar.val he
+      rw [hi1, hnv] at this
+      simp [Spec.Xmss.height] at this ⊢; omega
+    simp only [hne, ↓reduceIte, WP.spec_ok]
+    simp [Answers, hlen]
+  have hl8 : s.val.length = 4 + n.val + 256 := by simp [Spec.Xmss.height] at hlen; omega
+  refine WP.spec_mono (P₀ := fun r => match r with
+    | .Ok leaf => Spec.Xmss.verify H E (octets pk.1) (octets m) (bytes s.val) = some leaf.val
+    | .Err e => e = Error.InvalidSignature ∧
+        Spec.Xmss.verify H E (octets pk.1) (octets m) (bytes s.val) = none) ?_ ?_
+  rotate_left
+  · rintro (leaf | e) hr <;> simp_all [Answers]
   simp only [LEAF_LEN]
   step*
   all_goals try simp only [Slice.length] at *
@@ -162,11 +172,10 @@ theorem verify_spec {S Self TS Cw Sig Err Err' : Type} (h : hash.Hash S)
     subst_vars
     have hv : leaf1.val = Spec.Xmss.beNat ((bytes s.val).take 4) := by
       rw [leaf1_post, r_post1, leaf_post2, bytes_take]
-  · simp only [Spec.Xmss.verify, ← hv]
-    exact ite_eq_right_of_eq_false _ _ (eq_false (by simp [Spec.Xmss.height]; scalar_tac))
-  · simp only [salt_post3, one_time_post2, List.length_drop, List.length_take,
-      leaf_post3, hl8, hnv, hslv]
-    omega
+  · have hge : ¬ Spec.Xmss.beNat ((bytes s.val).take 4) < 2 ^ Spec.Xmss.height := by
+      rw [← hv]; simp [Spec.Xmss.height]; scalar_tac
+    unfold Spec.Xmss.verify
+    simp only [hge, ↓reduceIte]
   have hP : (octets pk.1).drop elementLen = bytes parameter.val := by
     rw [parameter_post, octets_eq, bytes_drop]; rfl
   have hS : ((bytes s.val).drop 4).take E.saltLen = bytes salt.val := by
@@ -210,10 +219,9 @@ theorem verify_spec {S Self TS Cw Sig Err Err' : Type} (h : hash.Hash S)
     rcases pk with ⟨a1, ph⟩
     simp only [element_len_eq]
     step*
-    · simp [Slice.length, Array.to_slice]
     rw [array_eq_slice]
-    have hs2 : s2.val = a1.val.take 32 := by rw [s2_post]; simp [List.slice, Array.to_slice]
-    by_cases hc : current.val = s2.val
+    have hs2 : s.val = a1.val.take 32 := by rw [s_post]; simp [List.slice, Array.to_slice]
+    by_cases hc : current.val = s.val
     · have e : Spec.Xmss.climb H (bytes parameter.val) leaf1.val (bytes path.val) 8 (bytes val.val) =
           bytes (a1.val.take 32) := by rw [← current_post, hc, hs2]
       simp only [hc, decide_true]
@@ -233,32 +241,6 @@ theorem bind_eq_ok_iff {α β : Type} (x : Result α) (f : α → Result β) (y 
     | vis e k => simp at h
     | div => simp at h
   · rintro ⟨a, rfl, h⟩; simpa using h
-
-/-! ## A witness tree encoding: no salt, no chains, 260-byte tree signatures -/
-
-/-- The tree encoding for witnesses: `constEnc` with no chains under a 260-byte tree
-signature, `4 + 0 + 0 + 32 · 8` bytes. -/
-def zeroTree : TreeEncoding Unit (generic.Signature 260#usize) (Array U8 0#usize)
-    (generic.Signature 0#usize) solana_winternitz.Error solana_winternitz.Error where
-  solana_winternitzencodingEncodingInst :=
-    SolanaWinternitz.constEnc 0#usize 0#usize 0#usize (some (Array.repeat 0#usize 0#u8))
-  coremarkerCopyInst := generic.Signature.Insts.CoreMarkerCopy 260#usize
-  coreconvertAsRefSelf_TreeSignatureSliceU8Inst := generic.Signature.Insts.CoreConvertAsRefSliceU8 260#usize
-  coreconvertAsMutSelf_TreeSignatureSliceU8Inst := generic.Signature.Insts.CoreConvertAsMutSliceU8 260#usize
-  coreconvertTryFromSelf_TreeSignatureSharedSliceU8Self_Clause4_ErrorInst :=
-    generic.Signature.Insts.CoreConvertTryFromShared0SliceU8Error 260#usize
-
-theorem zeroTree_as_ref (sig : generic.Signature 260#usize) :
-    zeroTree.coreconvertAsRefSelf_TreeSignatureSliceU8Inst.as_ref sig = ok sig.to_slice := by
-  simp [zeroTree, generic.Signature.Insts.CoreConvertAsRefSliceU8,
-    generic.Signature.Insts.CoreConvertAsRefSliceU8.as_ref, Array.to_slice]
-
-theorem zeroTree_models : TreeEncodingModels zeroTree SolanaWinternitz.emptyEncoding where
-  encoding := SolanaWinternitz.emptyEnc_models
-  signature sig := ⟨_, fun s1 => Array.from_slice sig s1, zeroTree_as_ref sig, by
-    simp [zeroTree, generic.Signature.Insts.CoreConvertAsMutSliceU8,
-      generic.Signature.Insts.CoreConvertAsMutSliceU8.as_mut, Array.to_slice_mut, Array.to_slice,
-      lift], by simp [Array.to_slice, SolanaWinternitz.emptyEncoding, Spec.Xmss.height]⟩
 
 /-- Under the all-zero hash and `emptyEncoding`, the all-zero key accepts the all-zero tree
 signature at leaf 0. -/

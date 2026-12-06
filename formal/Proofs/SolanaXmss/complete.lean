@@ -7,15 +7,6 @@ open Aeneas.Std Spec.Bridge Spec.Winternitz Spec.Xmss solana_xmss solana_xmss.so
 
 namespace SolanaXmss
 
-private theorem flatten_len32 (k : Nat) (f : Nat → List UInt8) (hf : ∀ i < k, (f i).length = 32) :
-    ((List.range k).map f).flatten.length = 32 * k := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [List.range_succ, List.map_append, List.flatten_append, List.length_append,
-      ih (fun i hi => hf i (by omega))]
-    simp [hf k (by omega)]; omega
-
 private theorem layer_len (H : List UInt8 → List UInt8) (p : List UInt8) (leaves : List (List UInt8))
     (i : Nat) : (layer H p leaves i).length = leaves.length / 2 ^ i := by
   induction i with
@@ -37,7 +28,7 @@ private theorem authPath_length (H : List UInt8 → List UInt8) (hH : ∀ x, (H 
     (hleaves : leaves.length = 2 ^ height ∧ ∀ l ∈ leaves, l.length = 32)
     (leaf : Nat) (hleaf : leaf < 2 ^ height) : (authPath H p leaves leaf).length = 256 := by
   unfold authPath
-  rw [flatten_len32 height _ (fun i hi => ?_)]
+  rw [SolanaWinternitz.flatten_len32 height _ (fun i hi => ?_)]
   · rfl
   have hlen : (layer H p leaves i).length = 2 ^ (height - i) := by
     rw [layer_len, hleaves.1, Nat.pow_div (by omega) (by omega)]
@@ -53,21 +44,21 @@ private theorem beNat_be32 (n : Nat) (hn : n < 256) : beNat (be32 n) = n := by
   simp [beNat, be32, Nat.mod_eq_of_lt hn]
   omega
 
-theorem complete {S Self TS Cw Sig Err Err' : Type} (h : hash.Hash S)
-    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : TreeEncoding Self TS Cw Sig Err Err')
-    (E : Encoding) (hE : TreeEncodingModels inst E) (hcw : Codewords E)
-    (pk : generic.VerifyingKey S Self) (m : Array U8 32#usize) (sig : TS) (s : Slice U8)
-    (hs : inst.coreconvertAsRefSelf_TreeSignatureSliceU8Inst.as_ref sig = Result.ok s)
+theorem complete {S Self Cw : Type} (h : hash.Hash S)
+    (H : List UInt8 → List UInt8) (hH : Models h H) (inst : encoding.Encoding Self Cw)
+    (E : Encoding) (hE : EncodingModels inst E) (hcw : Codewords E)
+    (pk : generic.VerifyingKey S Self) (m : Array U8 32#usize) (s : Slice U8)
     (starts : Nat → List (List UInt8))
     (hstarts : ∀ i, (starts i).length = E.chains ∧ ∀ x ∈ starts i, x.length = 32)
     (leaf : Nat) (hleaf : leaf < 2 ^ height) (salt σ : List UInt8)
+    (hsalt : salt.length = E.saltLen)
     (hpk : (octets pk.1).take 32 = root H ((octets pk.1).drop 32)
       ((List.range (2 ^ height)).map fun i => publicLeaf H E ((octets pk.1).drop 32) i (starts i)))
     (hsign : sign H E ((octets pk.1).drop 32) leaf (starts leaf) salt (octets m) = some σ)
     (hsig : bytes s.val = be32 leaf ++ salt ++ σ ++ authPath H ((octets pk.1).drop 32)
       ((List.range (2 ^ height)).map fun i => publicLeaf H E ((octets pk.1).drop 32) i (starts i))
       leaf) :
-    ∃ l, generic.VerifyingKey.verify h inst pk m sig = Result.ok (.Ok l) ∧ l.val = leaf := by
+    ∃ l, generic.VerifyingKey.verify h inst pk m s = Result.ok (.Ok l) ∧ l.val = leaf := by
   set p := (octets pk.1).drop 32
   set leaves := (List.range (2 ^ height)).map fun i => publicLeaf H E p i (starts i)
   have hleaves : leaves.length = 2 ^ height ∧ ∀ l ∈ leaves, l.length = 32 := by
@@ -77,25 +68,12 @@ theorem complete {S Self TS Cw Sig Err Err' : Type} (h : hash.Hash S)
     exact hH.length _
   have hm : (octets m).length = 32 := by simp [octets, SolanaWinternitz.bytes_length]
   -- σ is `E.chains` elements
-  have hσ : σ.length = 32 * E.chains := by
-    unfold sign at hsign
-    cases hx : E.encode H p leaf salt (octets m) with
-    | none => simp [hx] at hsign
-    | some x =>
-      simp only [hx, Option.map_some, Option.some.injEq] at hsign
-      rw [← hsign]
-      refine flatten_len32 _ _ (fun i hi => SolanaWinternitz.walk_length H hH.length _ _ _ _ _ _ ?_)
-      have hl : i < (starts leaf).length := by rw [(hstarts leaf).1]; exact hi
-      rw [List.getD_eq_getElem _ _ hl]
-      exact (hstarts leaf).2 _ (List.getElem_mem _)
+  have hσ : σ.length = 32 * E.chains :=
+    SolanaWinternitz.sign_length H hH.length E p leaf (starts leaf) (hstarts leaf) salt _ σ hsign
   have hpath := authPath_length H hH.length p leaves hleaves leaf hleaf
-  obtain ⟨s', _, hs', _, hlen⟩ := hE.signature sig
-  rw [hs] at hs'; obtain rfl : s = s' := by simpa using hs'
-  have hlen' := congrArg List.length hsig
-  rw [SolanaWinternitz.bytes_length, hlen] at hlen'
-  simp only [List.length_append, hσ, hpath, be32, List.length_cons, List.length_nil,
-    height] at hlen'
-  have hsalt : salt.length = E.saltLen := by omega
+  have hlen := congrArg List.length hsig
+  simp only [SolanaWinternitz.bytes_length, List.length_append, hσ, hpath, hsalt, be32,
+    List.length_cons, List.length_nil] at hlen
   have hl : Spec.Winternitz.leaf H E p leaf salt σ (octets m) = some (publicLeaf H E p leaf (starts leaf)) :=
     SolanaWinternitz.leaf_sign H hH.length E hcw p leaf (starts leaf) (hstarts leaf) salt (octets m) σ hm hsign
   have hc : climb H p leaf (authPath H p leaves leaf) height (publicLeaf H E p leaf (starts leaf)) =
@@ -117,20 +95,19 @@ theorem complete {S Self TS Cw Sig Err Err' : Type} (h : hash.Hash S)
     rw [hl]
     simp only [ite_eq_left_iff]
     exact fun h => absurd hc h
-  obtain ⟨r, hr, hmr⟩ := verify_correct h H hH inst E hE pk m sig s hs
+  obtain ⟨r, hr, hmr⟩ := verify_correct h H hH inst E hE pk m s
   cases r with
-  | Ok l => exact ⟨l, hr, by rw [hv] at hmr; exact (Option.some.inj hmr).symm⟩
-  | Err e => rw [hv] at hmr; simp [Answers] at hmr
+  | Ok l => exact ⟨l, hr, by rw [hv] at hmr; exact (Option.some.inj hmr.2).symm⟩
+  | Err e => rw [hv] at hmr; simp [Answers, hlen, height] at hmr
 
 theorem complete.witness :
-    ∃ (S Self TS Cw Sig Err Err' : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
-      (inst : TreeEncoding Self TS Cw Sig Err Err') (E : Encoding)
-      (pk : generic.VerifyingKey S Self) (m : Array U8 32#usize) (sig : TS) (s : Slice U8)
+    ∃ (S Self Cw : Type) (h : hash.Hash S) (H : List UInt8 → List UInt8)
+      (inst : encoding.Encoding Self Cw) (E : Encoding)
+      (pk : generic.VerifyingKey S Self) (m : Array U8 32#usize) (s : Slice U8)
       (starts : Nat → List (List UInt8)) (leaf : Nat) (salt σ : List UInt8),
-      Models h H ∧ TreeEncodingModels inst E ∧ Codewords E ∧
-      inst.coreconvertAsRefSelf_TreeSignatureSliceU8Inst.as_ref sig = Result.ok s ∧
+      Models h H ∧ EncodingModels inst E ∧ Codewords E ∧
       (∀ i, (starts i).length = E.chains ∧ ∀ x ∈ starts i, x.length = 32) ∧
-      leaf < 2 ^ height ∧
+      leaf < 2 ^ height ∧ salt.length = E.saltLen ∧
       (octets pk.1).take 32 = root H ((octets pk.1).drop 32)
         ((List.range (2 ^ height)).map fun i => publicLeaf H E ((octets pk.1).drop 32) i (starts i)) ∧
       sign H E ((octets pk.1).drop 32) leaf (starts leaf) salt (octets m) = some σ ∧
@@ -173,10 +150,11 @@ theorem complete.witness :
     exact key _ (hz i) _ hb
   have hs : (Array.repeat 260#usize 0#u8).to_slice.val = List.replicate 260 0#u8 := by
     rw [Array.val_to_slice, Array.repeat_val]; simp
-  refine ⟨_, _, _, _, _, _, _, SolanaWinternitz.zeroHash, Z, Lemmas.zeroTree, E, pk,
-    Array.repeat 32#usize 0#u8, Array.repeat 260#usize 0#u8, _, fun _ => [], 0, [], [],
-    SolanaWinternitz.zeroHash_models, Lemmas.zeroTree_models, ?_, Lemmas.zeroTree_as_ref _,
-    fun _ => ⟨rfl, by simp⟩, by simp [height], ?_, rfl, ?_⟩
+  refine ⟨_, _, _, SolanaWinternitz.zeroHash, Z,
+    SolanaWinternitz.constEnc 0#usize 0#usize 0#usize (some (Array.repeat 0#usize 0#u8)), E, pk,
+    Array.repeat 32#usize 0#u8, (Array.repeat 260#usize 0#u8).to_slice, fun _ => [], 0, [], [],
+    SolanaWinternitz.zeroHash_models, SolanaWinternitz.emptyEnc_models, ?_,
+    fun _ => ⟨rfl, by simp⟩, by simp [height], rfl, ?_, rfl, ?_⟩
   · intro _ _ _ _ _ x _ hx
     simp only [E, SolanaWinternitz.emptyEncoding, Option.some.injEq] at hx
     subst hx; exact ⟨rfl, by simp⟩
