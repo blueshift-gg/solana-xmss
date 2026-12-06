@@ -66,7 +66,7 @@ Enable the `sign` feature for the host signer. Every key is derived from a
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use solana_xmss::SigningKey;
 
-let seed = [0u8; 32]; // Replace with 32 bytes from a CSPRNG, kept secret.
+let seed: [u8; 32] = todo!("32 bytes from a CSPRNG, kept secret: it is the key");
 let mut signer = SigningKey::create("tree.key", &seed, 0)?;
 let digest = [0u8; 32]; // Replace with your message digest.
 let signature = signer.sign(&digest)?;
@@ -81,8 +81,11 @@ Resume with `SigningKey::open("tree.key")`. Use one key file on a trusted local
 filesystem, always through the same path. Never restore an older copy or
 replace its `.lock` file. Signing attempts spend a leaf even on failure;
 a failed transaction does not restore it. Exact retries return the saved
-signature. To restore a key from its seed after the file is lost, pass the
-leaf after the last one the chain accepted as the last argument of `create`.
+signature. One seed makes one key file: two files of one seed
+sign the same leaves. To restore a key from its seed after the file is lost,
+pass a leaf past every one it may have signed as the last argument of
+`create`, counting signatures in transactions that never landed: a leaf the
+chain never accepted may still have been signed and seen.
 Key files from before 0.2 are refused.
 
 One seed's tree and its `solana-winternitz` one-time key share no chain: the
