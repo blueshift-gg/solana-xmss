@@ -3,6 +3,7 @@ import sampled from '../../../tests/sampled.json' with { type: 'json' };
 import * as crypto from 'node:crypto';
 import reference from '../../../tests/hash-sig.json' with { type: 'json' };
 import vectors from '../../../tests/vectors.json' with { type: 'json' };
+import anza239 from '../../../tests/anza-239.json' with { type: 'json' };
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -56,6 +57,18 @@ test.each(vectors.cases)('vector: $name', ({ message, signature, valid }) => {
   const key = VerifyingKey.fromBytes(fromHex(vectors.public_key));
   const sig = Signature.fromBytes(fromHex(signature));
   if (valid) expect(() => key.verify(fromHex(message), sig)).not.toThrow();
+  else expectCode(() => key.verify(fromHex(message), sig), 'InvalidSignature');
+});
+
+// Known answers signed by Anza's generic solana-xmss (anza-xyz/cryptography#239),
+// the same file the Rust `anza_239_vectors` test checks.
+test('the Anza #239 vector file has every case', () => {
+  expect(anza239.cases.length).toBe(8);
+});
+test.each(anza239.cases)('anza #239: $name', ({ message, signature, blueshift_valid }) => {
+  const key = VerifyingKey.fromBytes(fromHex(anza239.public_key));
+  const sig = Signature.fromBytes(fromHex(signature));
+  if (blueshift_valid) expect(() => key.verify(fromHex(message), sig)).not.toThrow();
   else expectCode(() => key.verify(fromHex(message), sig), 'InvalidSignature');
 });
 
