@@ -306,6 +306,32 @@ fn verify_vectors() {
     assert_eq!(cases.len(), 11);
 }
 
+/// Known answers from an independent implementation: Anza's generic
+/// `solana-xmss` (anza-xyz/cryptography#239, d525a54) instantiated at this
+/// crate's parameters. Chains, leaf and node hashes, tree and layout agree
+/// byte for byte. The two message hashes differ: this crate (like hash-sig)
+/// takes the leaf little-endian and digits low nibble first, #239 takes the
+/// leaf big-endian and digits high nibble first. Cases signed with #239's
+/// message hash must be refused.
+#[test]
+fn anza_239_vectors() {
+    let vectors: Value = serde_json::from_str(include_str!("../tests/anza-239.json")).unwrap();
+    let pk = VerifyingKey::from_slice(&hex(vectors["public_key"].as_str().unwrap())).unwrap();
+    let cases = vectors["cases"].as_array().unwrap();
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let m: [u8; MESSAGE_LEN] = hex(case["message"].as_str().unwrap()).try_into().unwrap();
+        let sig = Signature::from_slice(&hex(case["signature"].as_str().unwrap())).unwrap();
+        let expected = if case["blueshift_valid"].as_bool().unwrap() {
+            Ok(())
+        } else {
+            Err(Error::InvalidSignature)
+        };
+        assert_eq!(pk.verify(&m, &sig), expected, "{name}");
+    }
+    assert_eq!(cases.len(), 8);
+}
+
 /// Regenerate `tests/vectors.json`.
 #[test]
 #[ignore]
